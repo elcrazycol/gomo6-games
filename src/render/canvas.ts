@@ -66,6 +66,37 @@ export class Canvas {
     }
   }
 
+  strokeRoundedRect(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r: number,
+    color: RGB,
+    width = 1,
+    alpha = 255,
+  ): void {
+    const outerR = Math.min(r, w / 2, h / 2);
+    const innerW = w - width * 2;
+    const innerH = h - width * 2;
+    const innerR = Math.max(0, outerR - width);
+    const inside = (px: number, py: number, rw: number, rh: number, rr: number): boolean => {
+      if (px < 0 || py < 0 || px >= rw || py >= rh) return false;
+      const rad = Math.min(rr, rw / 2, rh / 2);
+      const dx = px < rad ? rad - px : px > rw - rad ? px - (rw - rad) : 0;
+      const dy = py < rad ? rad - py : py > rh - rad ? py - (rh - rad) : 0;
+      if (dx > 0 && dy > 0) return dx * dx + dy * dy <= rad * rad;
+      return true;
+    };
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        if (!inside(xx, yy, w, h, outerR)) continue;
+        if (innerW > 0 && innerH > 0 && inside(xx - width, yy - width, innerW, innerH, innerR)) continue;
+        this.set(x + xx, y + yy, color, alpha);
+      }
+    }
+  }
+
   fillCircle(cx: number, cy: number, r: number, color: RGB, alpha = 255): void {
     const r2 = r * r;
     for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {

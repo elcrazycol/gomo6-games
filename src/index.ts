@@ -4,6 +4,7 @@ import { PaymentRegistry } from "./core/payments";
 import { BlackjackController } from "./games/blackjack/controller";
 import { DiceController } from "./games/dice/controller";
 import { HiLoController } from "./games/hilo/controller";
+import { PokerController } from "./games/poker/controller";
 
 loadEnvFile();
 
@@ -27,6 +28,7 @@ const payments = new PaymentRegistry(bot);
 const blackjack = new BlackjackController(bot, config, payments);
 const hilo = new HiLoController(bot, config, payments);
 const dice = new DiceController(bot, config, payments);
+const poker = new PokerController(bot, config, payments);
 
 bot.on("error", (err) => {
   console.error("[games] error:", (err as Error).message);
@@ -44,6 +46,7 @@ const KNOWN_COMMANDS = new Set([
   "hilo",
   "hl",
   "dice",
+  "poker",
 ]);
 
 const menuKeyboard: InlineKeyboardMarkup = {
@@ -51,6 +54,7 @@ const menuKeyboard: InlineKeyboardMarkup = {
     [{ text: "Блэкджек (21)", callback_data: "menu:blackjack" }],
     [{ text: "hilo", callback_data: "menu:hilo" }],
     [{ text: "Кубик", callback_data: "menu:dice" }],
+    [{ text: "Видеопокер", callback_data: "menu:poker" }],
   ],
 };
 
@@ -65,8 +69,9 @@ async function sendMenu(chatId: string, replyTo?: string): Promise<void> {
       "<b>Блэкджек (21)</b> — набери 21 или остановись раньше дилера.",
       "<b>hilo</b> — угадывай следующую карту и множь ставку, пока не заберёшь.",
       "<b>Кубик</b> — бросок двух кубиков: меньше 7, ровно 7 или больше 7.",
+      "<b>Видеопокер</b> — 5-карточный покер 1:1 с дилером: оставляй карты, меняй, сравнивай комбинации.",
       "",
-      "Команды: /blackjack, /hilo, /dice, /rules, /help",
+      "Команды: /blackjack, /hilo, /dice, /poker, /rules, /help",
     ].join("\n"),
     parse_mode: "HTML",
     reply_to_message_id: replyTo,
@@ -83,6 +88,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
       "/blackjack (или /bj, /21) — начать игру в 21",
       "/hilo (или /hl) — начать hilo",
       "/dice — начать игру в кубик",
+      "/poker — начать видеопокер",
       "/games — меню игр",
       "/rules — правила игр",
       "/help — эта справка",
@@ -96,6 +102,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
         [{ text: "Играть в 21", callback_data: "menu:blackjack" }],
         [{ text: "hilo", callback_data: "menu:hilo" }],
         [{ text: "Кубик", callback_data: "menu:dice" }],
+        [{ text: "Видеопокер", callback_data: "menu:poker" }],
       ],
     },
   });
@@ -121,6 +128,13 @@ async function sendRules(chatId: string, replyTo?: string): Promise<void> {
       "<b>Кубик</b>",
       "Бросаются два кубика, сумма от 2 до 12. Выбери: меньше 7, ровно 7 или больше 7.",
       "Множители считаются от реальных шансов: меньше/больше 7 — 15 из 36, ровно 7 — 6 из 36.",
+      "",
+      "<b>Видеопокер</b>",
+      "Тебе и дилеру раздаётся по 5 карт (дилер закрыт).",
+      "Отметь кнопками 1–5 карты, которые оставляешь (HOLD), и нажми «Заменить» — остальные заменяются, дилер тоже меняет карты.",
+      "Сравниваются финальные комбинации. Ничья возвращает ставку, победа платит по таблице (множитель к ставке):",
+      "старшая карта ×1.2 · пара ×1.4 · две пары ×1.8 · сет ×2.2",
+      "стрит ×4 · флеш ×5 · фулл-хаус ×8 · каре ×15 · стрит-флеш ×60 · роял-флеш ×200",
     ].join("\n"),
     parse_mode: "HTML",
     reply_to_message_id: replyTo,
@@ -166,6 +180,19 @@ async function startDice(chatId: string, userId: string, replyTo?: string): Prom
   }
 }
 
+async function startPoker(chatId: string, userId: string, replyTo?: string): Promise<void> {
+  try {
+    await poker.start(chatId, userId, replyTo);
+  } catch (err) {
+    console.error("[games] start poker failed:", (err as Error).message);
+    await bot.sendMessage({
+      chat_id: chatId,
+      text: "Не удалось открыть стол — попробуй ещё раз.",
+      reply_to_message_id: replyTo,
+    });
+  }
+}
+
 bot.command("start", async (ctx: MessageContext) => {
   await sendMenu(ctx.chatId, ctx.messageId);
 });
@@ -202,9 +229,13 @@ bot.command("dice", async (ctx: MessageContext) => {
   await startDice(ctx.chatId, ctx.from.id, ctx.messageId);
 });
 
+bot.command("poker", async (ctx: MessageContext) => {
+  await startPoker(ctx.chatId, ctx.from.id, ctx.messageId);
+});
+
 bot.on("callback_query", async (ctx: CallbackContext) => {
   const data = ctx.data || "";
-  if (data === "menu:blackjack" || data === "menu:hilo" || data === "menu:dice") {
+  if (data === "menu:blackjack" || data === "menu:hilo" || data === "menu:dice" || data === "menu:poker") {
     try {
       await ctx.answer();
     } catch {
@@ -215,8 +246,10 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
       await startBlackjack(ctx.chatId, ctx.from.id, replyTo);
     } else if (data === "menu:hilo") {
       await startHiLo(ctx.chatId, ctx.from.id, replyTo);
-    } else {
+    } else if (data === "menu:dice") {
       await startDice(ctx.chatId, ctx.from.id, replyTo);
+    } else {
+      await startPoker(ctx.chatId, ctx.from.id, replyTo);
     }
     return;
   }
@@ -224,6 +257,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
     if (await blackjack.handleCallback(ctx)) return;
     if (await hilo.handleCallback(ctx)) return;
     if (await dice.handleCallback(ctx)) return;
+    if (await poker.handleCallback(ctx)) return;
   } catch (err) {
     console.error("[games] callback error:", (err as Error).message);
     try {
@@ -235,7 +269,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
 });
 
 bot.on("update", async (update: Update) => {
-  for (const controller of [blackjack, hilo, dice]) {
+  for (const controller of [blackjack, hilo, dice, poker]) {
     try {
       await controller.handleUpdate(update);
     } catch (err) {
@@ -261,7 +295,7 @@ async function bootstrap(): Promise<void> {
     });
     await bot.setMyDescription({
       description:
-        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo и Кубик. Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
+        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo, Кубик и Видеопокер 1:1 с дилером. Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
     });
     await bot.setMyCommands({
       commands: [
@@ -269,6 +303,7 @@ async function bootstrap(): Promise<void> {
         { command: "blackjack", description: "Играть в блэкджек (21)" },
         { command: "hilo", description: "Играть в hilo" },
         { command: "dice", description: "Играть в кубик" },
+        { command: "poker", description: "Играть в видеопокер" },
         { command: "rules", description: "Правила игр" },
         { command: "help", description: "Справка по командам" },
       ],
