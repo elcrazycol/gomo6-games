@@ -1,6 +1,8 @@
 import { Bot, type CallbackContext, type InlineKeyboardMarkup, type MessageContext, type Update } from "@gomo6/bot";
 import { loadConfig, loadEnvFile, type GamesConfig } from "./config";
+import { PaymentRegistry } from "./core/payments";
 import { BlackjackController } from "./games/blackjack/controller";
+import { DiceController } from "./games/dice/controller";
 import { HiLoController } from "./games/hilo/controller";
 
 loadEnvFile();
@@ -21,8 +23,10 @@ const bot = new Bot({
   baseUrl: config.baseUrl,
 });
 
-const blackjack = new BlackjackController(bot, config);
-const hilo = new HiLoController(bot, config);
+const payments = new PaymentRegistry(bot);
+const blackjack = new BlackjackController(bot, config, payments);
+const hilo = new HiLoController(bot, config, payments);
+const dice = new DiceController(bot, config, payments);
 
 bot.on("error", (err) => {
   console.error("[games] error:", (err as Error).message);
@@ -39,12 +43,14 @@ const KNOWN_COMMANDS = new Set([
   "21",
   "hilo",
   "hl",
+  "dice",
 ]);
 
 const menuKeyboard: InlineKeyboardMarkup = {
   inline_keyboard: [
     [{ text: "Блэкджек (21)", callback_data: "menu:blackjack" }],
-    [{ text: "Выше / Ниже", callback_data: "menu:hilo" }],
+    [{ text: "hilo", callback_data: "menu:hilo" }],
+    [{ text: "Кубик", callback_data: "menu:dice" }],
   ],
 };
 
@@ -57,9 +63,10 @@ async function sendMenu(chatId: string, replyTo?: string): Promise<void> {
       "Игры на дропсы внутри Gomo6. Выбирай игру:",
       "",
       "<b>Блэкджек (21)</b> — набери 21 или остановись раньше дилера.",
-      "<b>Выше / Ниже</b> — угадывай следующую карту и множь ставку, пока не заберёшь.",
+      "<b>hilo</b> — угадывай следующую карту и множь ставку, пока не заберёшь.",
+      "<b>Кубик</b> — бросок двух кубиков: меньше 7, ровно 7 или больше 7.",
       "",
-      "Команды: /blackjack, /hilo, /rules, /help",
+      "Команды: /blackjack, /hilo, /dice, /rules, /help",
     ].join("\n"),
     parse_mode: "HTML",
     reply_to_message_id: replyTo,
@@ -74,7 +81,8 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
       "<b>Gomo6 Games — команды</b>",
       "",
       "/blackjack (или /bj, /21) — начать игру в 21",
-      "/hilo (или /hl) — начать «Выше / Ниже»",
+      "/hilo (или /hl) — начать hilo",
+      "/dice — начать игру в кубик",
       "/games — меню игр",
       "/rules — правила игр",
       "/help — эта справка",
@@ -86,7 +94,8 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
     reply_markup: {
       inline_keyboard: [
         [{ text: "Играть в 21", callback_data: "menu:blackjack" }],
-        [{ text: "Выше / Ниже", callback_data: "menu:hilo" }],
+        [{ text: "hilo", callback_data: "menu:hilo" }],
+        [{ text: "Кубик", callback_data: "menu:dice" }],
       ],
     },
   });
@@ -104,10 +113,14 @@ async function sendRules(chatId: string, replyTo?: string): Promise<void> {
       "Дилер добирает до 17 и останавливается на 17.",
       "Победа и блэкджек платят 1:1, ничья возвращает ставку.",
       "",
-      "<b>Выше / Ниже</b>",
+      "<b>hilo</b>",
       "На столе открыта карта. Угадай, следующая будет выше или ниже (туз — младший, король — старший).",
       "Множитель на кнопках считается от реальных шансов по оставшейся колоде: чем реже угадать — тем больше выплата.",
       "Можно продолжать или забрать накопленное в любой момент. Равная карта и неверная догадка сжигают ставку.",
+      "",
+      "<b>Кубик</b>",
+      "Бросаются два кубика, сумма от 2 до 12. Выбери: меньше 7, ровно 7 или больше 7.",
+      "Множители считаются от реальных шансов: меньше/больше 7 — 15 из 36, ровно 7 — 6 из 36.",
     ].join("\n"),
     parse_mode: "HTML",
     reply_to_message_id: replyTo,
@@ -132,6 +145,19 @@ async function startHiLo(chatId: string, userId: string, replyTo?: string): Prom
     await hilo.start(chatId, userId, replyTo);
   } catch (err) {
     console.error("[games] start hilo failed:", (err as Error).message);
+    await bot.sendMessage({
+      chat_id: chatId,
+      text: "Не удалось открыть стол — попробуй ещё раз.",
+      reply_to_message_id: replyTo,
+    });
+  }
+}
+
+async function startDice(chatId: string, userId: string, replyTo?: string): Promise<void> {
+  try {
+    await dice.start(chatId, userId, replyTo);
+  } catch (err) {
+    console.error("[games] start dice failed:", (err as Error).message);
     await bot.sendMessage({
       chat_id: chatId,
       text: "Не удалось открыть стол — попробуй ещё раз.",
@@ -172,24 +198,32 @@ for (const command of ["hilo", "hl"]) {
   });
 }
 
+bot.command("dice", async (ctx: MessageContext) => {
+  await startDice(ctx.chatId, ctx.from.id, ctx.messageId);
+});
+
 bot.on("callback_query", async (ctx: CallbackContext) => {
   const data = ctx.data || "";
-  if (data === "menu:blackjack" || data === "menu:hilo") {
+  if (data === "menu:blackjack" || data === "menu:hilo" || data === "menu:dice") {
     try {
       await ctx.answer();
     } catch {
       /* callback query may have expired */
     }
+    const replyTo = ctx.callbackQuery.message?.message_id;
     if (data === "menu:blackjack") {
-      await startBlackjack(ctx.chatId, ctx.from.id, ctx.callbackQuery.message?.message_id);
+      await startBlackjack(ctx.chatId, ctx.from.id, replyTo);
+    } else if (data === "menu:hilo") {
+      await startHiLo(ctx.chatId, ctx.from.id, replyTo);
     } else {
-      await startHiLo(ctx.chatId, ctx.from.id, ctx.callbackQuery.message?.message_id);
+      await startDice(ctx.chatId, ctx.from.id, replyTo);
     }
     return;
   }
   try {
     if (await blackjack.handleCallback(ctx)) return;
     if (await hilo.handleCallback(ctx)) return;
+    if (await dice.handleCallback(ctx)) return;
   } catch (err) {
     console.error("[games] callback error:", (err as Error).message);
     try {
@@ -201,7 +235,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
 });
 
 bot.on("update", async (update: Update) => {
-  for (const controller of [blackjack, hilo]) {
+  for (const controller of [blackjack, hilo, dice]) {
     try {
       await controller.handleUpdate(update);
     } catch (err) {
@@ -227,13 +261,14 @@ async function bootstrap(): Promise<void> {
     });
     await bot.setMyDescription({
       description:
-        "Gomo6 Games — бот с играми на дропсы. Блэкджек (21) и «Выше / Ниже»: ставки, оплата через подтверждение и живые карты прямо в сообщении.",
+        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo и Кубик. Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
     });
     await bot.setMyCommands({
       commands: [
         { command: "start", description: "Открыть меню игр" },
         { command: "blackjack", description: "Играть в блэкджек (21)" },
-        { command: "hilo", description: "Играть «Выше / Ниже»" },
+        { command: "hilo", description: "Играть в hilo" },
+        { command: "dice", description: "Играть в кубик" },
         { command: "rules", description: "Правила игр" },
         { command: "help", description: "Справка по командам" },
       ],

@@ -27,6 +27,8 @@ export interface HiLoSession {
   result?: HiLoResult;
   payout?: number;
   notice?: HiLoNotice;
+  /** stake → pending payment id for the bet buttons (direct payment UX). */
+  betPayments?: Map<number, string>;
   busy?: boolean;
 }
 

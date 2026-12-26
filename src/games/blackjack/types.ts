@@ -25,6 +25,8 @@ export interface BlackjackSession {
   result?: RoundResult;
   payout?: number;
   notice?: BlackjackNotice;
+  /** stake → pending payment id for the bet buttons (direct payment UX). */
+  betPayments?: Map<number, string>;
   busy?: boolean;
 }
 

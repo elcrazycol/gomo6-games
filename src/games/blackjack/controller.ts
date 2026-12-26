@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
-import type { Bot, CallbackContext, InlineKeyboardMarkup, Update } from "@gomo6/bot";
+import type { Bot, CallbackContext, InlineKeyboardMarkup, InlineKeyboardButton, Update } from "@gomo6/bot";
 import type { GamesConfig } from "../../config";
+import { PaymentRegistry, prepareStakePayments } from "../../core/payments";
 import { formatDrops } from "../../utils/drops";
 import {
   createShoe,
@@ -11,11 +12,7 @@ import {
   type Card,
 } from "./engine";
 import { renderBlackjackTable } from "./render";
-import type {
-  BlackjackSession,
-  DropsPaymentPayload,
-  DropsPaymentUpdate,
-} from "./types";
+import type { BlackjackSession, DropsPaymentPayload, DropsPaymentUpdate } from "./types";
 
 const MAX_SESSIONS = 500;
 const PAYMENT_DESCRIPTION = "Блэкджек";
@@ -36,9 +33,9 @@ export class BlackjackController {
   constructor(
     private readonly bot: Bot,
     private readonly config: GamesConfig,
+    private readonly payments: PaymentRegistry,
   ) {}
 
-  /** Creates a fresh bet-selection message with the blackjack table photo. */
   async start(chatId: string, userId: string, replyTo?: string): Promise<BlackjackSession> {
     const session: BlackjackSession = {
       id: this.uniqueId(),
@@ -53,8 +50,10 @@ export class BlackjackController {
       dealerRevealed: false,
       betSeq: 0,
       round: 0,
+      betPayments: new Map(),
     };
     this.touch(session);
+    await this.preparePayments(session);
     const msg = await this.bot.sendPhoto({
       chat_id: chatId,
       photo: this.pngBlob(session),
@@ -65,7 +64,6 @@ export class BlackjackController {
     return session;
   }
 
-  /** Handles blackjack callbacks. Returns false when the callback is not ours. */
   async handleCallback(ctx: CallbackContext): Promise<boolean> {
     const data = ctx.data || "";
     if (!data.startsWith("bj:")) return false;
@@ -89,12 +87,6 @@ export class BlackjackController {
     session.busy = true;
     try {
       switch (action) {
-        case "bet":
-          await this.handleBet(ctx, session, arg || "");
-          break;
-        case "cancel":
-          await this.handleCancel(ctx, session);
-          break;
         case "hit":
           await this.handleHit(ctx, session);
           break;
@@ -103,6 +95,9 @@ export class BlackjackController {
           break;
         case "again":
           await this.handleAgain(ctx, session);
+          break;
+        case "refresh":
+          await this.handleRefresh(ctx, session);
           break;
         default:
           await this.safeAnswer(ctx, "Неизвестное действие");
@@ -114,7 +109,6 @@ export class BlackjackController {
     return true;
   }
 
-  /** Handles drops_payment updates: paid starts the round, declined/expired resets the bet screen. */
   async handleUpdate(update: Update): Promise<void> {
     const dp = (update as unknown as { drops_payment?: DropsPaymentUpdate }).drops_payment;
     if (!dp || typeof dp !== "object") return;
@@ -122,11 +116,14 @@ export class BlackjackController {
     if (!payload || typeof payload !== "object" || payload.game !== "blackjack") return;
     const session = this.sessions.get(String(payload.gameId ?? ""));
     if (!session) return;
-    if (session.paymentId && dp.id && dp.id !== session.paymentId) return;
 
     if (dp.status === "paid") {
-      if (session.phase !== "awaiting_payment") return;
+      this.payments.forget(session.userId, dp.id);
+      if (session.phase !== "bet") return;
       const stake = Number(payload.stake) || session.stake;
+      if (!Number.isFinite(stake) || stake <= 0) return;
+      await this.payments.cancelAll(session.userId);
+      session.betPayments?.clear();
       session.busy = true;
       try {
         await this.startRound(session, stake);
@@ -135,92 +132,39 @@ export class BlackjackController {
       }
       return;
     }
-    if (
-      (dp.status === "declined" || dp.status === "expired" || dp.status === "cancelled") &&
-      session.phase === "awaiting_payment"
-    ) {
-      session.phase = "bet";
-      session.paymentId = undefined;
+
+    if (dp.status === "declined" || dp.status === "expired") {
+      if (session.phase !== "bet" || !dp.id) return;
+      if (![...(session.betPayments?.values() ?? [])].includes(dp.id)) return;
+      this.payments.forget(session.userId, dp.id);
       session.notice = dp.status === "expired" ? "payment_expired" : "payment_cancelled";
+      await this.preparePayments(session);
       await this.editOrSend(session);
     }
+    // status "cancelled" is a bot-initiated cancellation (refresh/new table) — ignore.
   }
 
-  private async handleBet(ctx: CallbackContext, session: BlackjackSession, arg: string): Promise<void> {
-    const amount = Number.parseInt(arg, 10);
-    if (
-      !Number.isFinite(amount) ||
-      !this.config.stakes.includes(amount) ||
-      session.phase !== "bet"
-    ) {
-      await this.safeAnswer(ctx, "Сейчас нельзя выбрать эту ставку");
-      return;
-    }
-
-    try {
-      const balance = await this.bot.getDropsBalance();
-      if (balance.drops < amount) {
-        await this.safeAnswer(
-          ctx,
-          "У бота пока недостаточно дропсов для этой ставки — пополни кошелёк бота",
-          { show_alert: true },
-        );
-        return;
-      }
-    } catch (err) {
-      console.warn("[blackjack] balance check failed:", (err as Error).message);
-    }
-
-    if (session.paymentId) {
-      await this.cancelPayment(session.paymentId);
-    }
-    session.betSeq++;
-    try {
-      const payment = await this.bot.createDropsPayment({
-        chat_id: session.chatId,
-        amount,
-        description: `${PAYMENT_DESCRIPTION} — ставка ${formatDrops(amount)}`,
-        payload: {
-          game: "blackjack",
-          gameId: session.id,
-          stake: amount,
-        } satisfies DropsPaymentPayload,
-        idempotency_key: `blackjack:${session.id}:bet:${session.betSeq}`,
-        expires_in: this.config.paymentTtlSeconds,
-      });
-      session.phase = "awaiting_payment";
-      session.stake = amount;
-      session.paymentId = payment.id;
-      session.notice = undefined;
-      await this.safeAnswer(ctx, `Ставка ${formatDrops(amount)} — подтверди оплату`);
-      await this.editOrSend(session);
-    } catch (err) {
-      console.error("[blackjack] create payment failed:", (err as Error).message);
-      session.phase = "bet";
-      session.paymentId = undefined;
+  private async preparePayments(session: BlackjackSession): Promise<void> {
+    session.betPayments = await prepareStakePayments(
+      this.payments,
+      this.config,
+      session,
+      { game: "blackjack", description: PAYMENT_DESCRIPTION },
+    );
+    if (session.betPayments.size === 0) {
       session.notice = "payment_error";
-      await this.safeAnswer(ctx, "Не удалось создать оплату", { show_alert: true });
-      await this.editOrSend(session);
+    } else if (session.notice === "payment_error") {
+      session.notice = undefined;
     }
   }
 
-  private async handleCancel(ctx: CallbackContext, session: BlackjackSession): Promise<void> {
-    if (session.phase !== "awaiting_payment") {
+  private async handleRefresh(ctx: CallbackContext, session: BlackjackSession): Promise<void> {
+    if (session.phase !== "bet") {
       await this.safeAnswer(ctx, "Оплата уже не ожидается");
       return;
     }
-    if (session.paymentId) {
-      await this.cancelPayment(session.paymentId);
-    }
-    // A paid update could have started the round while cancelDropsPayment ran.
-    if (session.phase !== "awaiting_payment") {
-      await this.safeAnswer(ctx, "Оплата уже прошла — карты розданы");
-      return;
-    }
-    session.phase = "bet";
-    session.paymentId = undefined;
-    session.notice = undefined;
-    await this.safeAnswer(ctx, "Отменено");
+    await this.safeAnswer(ctx, "Обновляю оплату…");
+    await this.preparePayments(session);
     await this.editOrSend(session);
   }
 
@@ -231,7 +175,7 @@ export class BlackjackController {
     }
     await this.safeAnswer(ctx, "Ещё карту!");
     session.player.push(this.drawCard(session));
-    if (this.playerDone(session)) {
+    if (handTotal(session.player) >= 21) {
       await this.settle(session);
     } else {
       await this.editOrSend(session);
@@ -262,6 +206,8 @@ export class BlackjackController {
     session.result = undefined;
     session.payout = undefined;
     session.notice = undefined;
+    session.betPayments = new Map();
+    await this.preparePayments(session);
     await this.safeAnswer(ctx, "Новая ставка");
     await this.editOrSend(session);
   }
@@ -275,6 +221,7 @@ export class BlackjackController {
     session.dealerRevealed = false;
     session.phase = "player";
     session.paymentId = undefined;
+    session.betPayments = new Map();
     session.result = undefined;
     session.payout = undefined;
     session.notice = undefined;
@@ -317,25 +264,20 @@ export class BlackjackController {
     return session.deck.pop() as Card;
   }
 
-  private playerDone(session: BlackjackSession): boolean {
-    return handTotal(session.player) >= 21;
-  }
-
   private keyboardFor(session: BlackjackSession): InlineKeyboardMarkup {
     if (session.phase === "bet") {
-      const stakeButtons = this.config.stakes.map((stake) => ({
-        text: formatDrops(stake),
-        callback_data: `bj:bet:${session.id}:${stake}`,
-      }));
-      return { inline_keyboard: chunkPairs(stakeButtons) };
-    }
-    if (session.phase === "awaiting_payment") {
-      return {
-        inline_keyboard: [
-          [{ text: `Оплатить ${formatDrops(session.stake)}`, drops_payment_id: session.paymentId }],
-          [{ text: "Отмена", callback_data: `bj:cancel:${session.id}` }],
-        ],
-      };
+      const buttons: InlineKeyboardButton[] = [];
+      for (const stake of this.config.stakes) {
+        const paymentId = session.betPayments?.get(stake);
+        if (!paymentId) continue;
+        buttons.push({ text: formatDrops(stake), drops_payment_id: paymentId });
+      }
+      if (buttons.length === 0) {
+        return {
+          inline_keyboard: [[{ text: "Повторить оплату", callback_data: `bj:refresh:${session.id}` }]],
+        };
+      }
+      return { inline_keyboard: chunkPairs(buttons) };
     }
     if (session.phase === "player") {
       return {
@@ -377,14 +319,6 @@ export class BlackjackController {
         reply_markup: keyboard,
       });
       session.messageId = msg.message_id;
-    }
-  }
-
-  private async cancelPayment(paymentId: string): Promise<void> {
-    try {
-      await this.bot.cancelDropsPayment({ payment_id: paymentId });
-    } catch {
-      /* already resolved or expired */
     }
   }
 

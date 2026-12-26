@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
-import type { Bot, CallbackContext, InlineKeyboardMarkup, Update } from "@gomo6/bot";
+import type { Bot, CallbackContext, InlineKeyboardMarkup, InlineKeyboardButton, Update } from "@gomo6/bot";
 import type { GamesConfig } from "../../config";
+import { PaymentRegistry, prepareStakePayments } from "../../core/payments";
 import { createShoe, type Card } from "../deck";
 import { formatDrops } from "../../utils/drops";
 import { getHiLoOdds, resolveHiLoGuess, type HiLoChoice } from "./engine";
@@ -8,7 +9,7 @@ import { renderHiLoTable } from "./render";
 import type { HiLoPaymentPayload, HiLoPaymentUpdate, HiLoSession } from "./types";
 
 const MAX_SESSIONS = 500;
-const PAYMENT_DESCRIPTION = "Выше/Ниже";
+const PAYMENT_DESCRIPTION = "hilo";
 
 function chunkPairs<T>(items: T[]): T[][] {
   const rows: T[][] = [];
@@ -30,6 +31,7 @@ export class HiLoController {
   constructor(
     private readonly bot: Bot,
     private readonly config: GamesConfig,
+    private readonly payments: PaymentRegistry,
   ) {}
 
   async start(chatId: string, userId: string, replyTo?: string): Promise<HiLoSession> {
@@ -45,8 +47,10 @@ export class HiLoController {
       multiplier: 1,
       betSeq: 0,
       round: 0,
+      betPayments: new Map(),
     };
     this.touch(session);
+    await this.preparePayments(session);
     const msg = await this.bot.sendPhoto({
       chat_id: chatId,
       photo: this.pngBlob(session),
@@ -60,7 +64,7 @@ export class HiLoController {
   async handleCallback(ctx: CallbackContext): Promise<boolean> {
     const data = ctx.data || "";
     if (!data.startsWith("hl:")) return false;
-    const [, action, id, arg] = data.split(":");
+    const [, action, id] = data.split(":");
     const session = this.sessions.get(id || "");
     if (!session) {
       await this.safeAnswer(ctx, "Игра не найдена — запусти /hilo", { show_alert: true });
@@ -80,12 +84,6 @@ export class HiLoController {
     session.busy = true;
     try {
       switch (action) {
-        case "bet":
-          await this.handleBet(ctx, session, arg || "");
-          break;
-        case "cancel":
-          await this.handleCancel(ctx, session);
-          break;
         case "higher":
         case "lower":
           await this.handleGuess(ctx, session, action);
@@ -95,6 +93,9 @@ export class HiLoController {
           break;
         case "again":
           await this.handleAgain(ctx, session);
+          break;
+        case "refresh":
+          await this.handleRefresh(ctx, session);
           break;
         default:
           await this.safeAnswer(ctx, "Неизвестное действие");
@@ -113,11 +114,14 @@ export class HiLoController {
     if (!payload || typeof payload !== "object" || payload.game !== "hilo") return;
     const session = this.sessions.get(String(payload.gameId ?? ""));
     if (!session) return;
-    if (session.paymentId && dp.id && dp.id !== session.paymentId) return;
 
     if (dp.status === "paid") {
-      if (session.phase !== "awaiting_payment") return;
+      this.payments.forget(session.userId, dp.id);
+      if (session.phase !== "bet") return;
       const stake = Number(payload.stake) || session.stake;
+      if (!Number.isFinite(stake) || stake <= 0) return;
+      await this.payments.cancelAll(session.userId);
+      session.betPayments?.clear();
       session.busy = true;
       try {
         await this.startRound(session, stake);
@@ -126,91 +130,38 @@ export class HiLoController {
       }
       return;
     }
-    if (
-      (dp.status === "declined" || dp.status === "expired" || dp.status === "cancelled") &&
-      session.phase === "awaiting_payment"
-    ) {
-      session.phase = "bet";
-      session.paymentId = undefined;
+
+    if (dp.status === "declined" || dp.status === "expired") {
+      if (session.phase !== "bet" || !dp.id) return;
+      if (![...(session.betPayments?.values() ?? [])].includes(dp.id)) return;
+      this.payments.forget(session.userId, dp.id);
       session.notice = dp.status === "expired" ? "payment_expired" : "payment_cancelled";
+      await this.preparePayments(session);
       await this.editOrSend(session);
     }
   }
 
-  private async handleBet(ctx: CallbackContext, session: HiLoSession, arg: string): Promise<void> {
-    const amount = Number.parseInt(arg, 10);
-    if (
-      !Number.isFinite(amount) ||
-      !this.config.stakes.includes(amount) ||
-      session.phase !== "bet"
-    ) {
-      await this.safeAnswer(ctx, "Сейчас нельзя выбрать эту ставку");
-      return;
-    }
-
-    try {
-      const balance = await this.bot.getDropsBalance();
-      if (balance.drops < amount) {
-        await this.safeAnswer(
-          ctx,
-          "У бота пока недостаточно дропсов для этой ставки — пополни кошелёк бота",
-          { show_alert: true },
-        );
-        return;
-      }
-    } catch (err) {
-      console.warn("[hilo] balance check failed:", (err as Error).message);
-    }
-
-    if (session.paymentId) {
-      await this.cancelPayment(session.paymentId);
-    }
-    session.betSeq++;
-    try {
-      const payment = await this.bot.createDropsPayment({
-        chat_id: session.chatId,
-        amount,
-        description: `${PAYMENT_DESCRIPTION} — ставка ${formatDrops(amount)}`,
-        payload: {
-          game: "hilo",
-          gameId: session.id,
-          stake: amount,
-        } satisfies HiLoPaymentPayload,
-        idempotency_key: `hilo:${session.id}:bet:${session.betSeq}`,
-        expires_in: this.config.paymentTtlSeconds,
-      });
-      session.phase = "awaiting_payment";
-      session.stake = amount;
-      session.paymentId = payment.id;
-      session.notice = undefined;
-      await this.safeAnswer(ctx, `Ставка ${formatDrops(amount)} — подтверди оплату`);
-      await this.editOrSend(session);
-    } catch (err) {
-      console.error("[hilo] create payment failed:", (err as Error).message);
-      session.phase = "bet";
-      session.paymentId = undefined;
+  private async preparePayments(session: HiLoSession): Promise<void> {
+    session.betPayments = await prepareStakePayments(
+      this.payments,
+      this.config,
+      session,
+      { game: "hilo", description: PAYMENT_DESCRIPTION },
+    );
+    if (session.betPayments.size === 0) {
       session.notice = "payment_error";
-      await this.safeAnswer(ctx, "Не удалось создать оплату", { show_alert: true });
-      await this.editOrSend(session);
+    } else if (session.notice === "payment_error") {
+      session.notice = undefined;
     }
   }
 
-  private async handleCancel(ctx: CallbackContext, session: HiLoSession): Promise<void> {
-    if (session.phase !== "awaiting_payment") {
+  private async handleRefresh(ctx: CallbackContext, session: HiLoSession): Promise<void> {
+    if (session.phase !== "bet") {
       await this.safeAnswer(ctx, "Оплата уже не ожидается");
       return;
     }
-    if (session.paymentId) {
-      await this.cancelPayment(session.paymentId);
-    }
-    if (session.phase !== "awaiting_payment") {
-      await this.safeAnswer(ctx, "Оплата уже прошла — карта роздана");
-      return;
-    }
-    session.phase = "bet";
-    session.paymentId = undefined;
-    session.notice = undefined;
-    await this.safeAnswer(ctx, "Отменено");
+    await this.safeAnswer(ctx, "Обновляю оплату…");
+    await this.preparePayments(session);
     await this.editOrSend(session);
   }
 
@@ -289,6 +240,8 @@ export class HiLoController {
     session.result = undefined;
     session.payout = undefined;
     session.notice = undefined;
+    session.betPayments = new Map();
+    await this.preparePayments(session);
     await this.safeAnswer(ctx, "Новая ставка");
     await this.editOrSend(session);
   }
@@ -302,6 +255,7 @@ export class HiLoController {
     session.multiplier = 1;
     session.phase = "player";
     session.paymentId = undefined;
+    session.betPayments = new Map();
     session.result = undefined;
     session.payout = undefined;
     session.notice = undefined;
@@ -318,7 +272,7 @@ export class HiLoController {
         await this.bot.transferDrops({
           chat_id: session.chatId,
           amount: payout,
-          description: `Выше/Ниже: выплата (ставка ${formatDrops(session.stake)})`,
+          description: `hilo: выплата (ставка ${formatDrops(session.stake)})`,
           idempotency_key: `hilo:${session.id}:round:${session.round}:payout`,
         });
       } catch (err) {
@@ -340,24 +294,23 @@ export class HiLoController {
 
   private keyboardFor(session: HiLoSession): InlineKeyboardMarkup {
     if (session.phase === "bet") {
-      const stakeButtons = this.config.stakes.map((stake) => ({
-        text: formatDrops(stake),
-        callback_data: `hl:bet:${session.id}:${stake}`,
-      }));
-      return { inline_keyboard: chunkPairs(stakeButtons) };
-    }
-    if (session.phase === "awaiting_payment") {
-      return {
-        inline_keyboard: [
-          [{ text: `Оплатить ${formatDrops(session.stake)}`, drops_payment_id: session.paymentId }],
-          [{ text: "Отмена", callback_data: `hl:cancel:${session.id}` }],
-        ],
-      };
+      const buttons: InlineKeyboardButton[] = [];
+      for (const stake of this.config.stakes) {
+        const paymentId = session.betPayments?.get(stake);
+        if (!paymentId) continue;
+        buttons.push({ text: formatDrops(stake), drops_payment_id: paymentId });
+      }
+      if (buttons.length === 0) {
+        return {
+          inline_keyboard: [[{ text: "Повторить оплату", callback_data: `hl:refresh:${session.id}` }]],
+        };
+      }
+      return { inline_keyboard: chunkPairs(buttons) };
     }
     if (session.phase === "player" && session.currentCard) {
       const odds = getHiLoOdds(session.deck, session.currentCard, this.config.rtp);
       const rows: InlineKeyboardMarkup["inline_keyboard"] = [];
-      const guessButtons: InlineKeyboardMarkup["inline_keyboard"][number] = [];
+      const guessButtons: InlineKeyboardButton[] = [];
       if (odds.higher) {
         guessButtons.push({
           text: `Выше ×${formatMultiplier(odds.higher.multiplier)}`,
@@ -411,14 +364,6 @@ export class HiLoController {
         reply_markup: keyboard,
       });
       session.messageId = msg.message_id;
-    }
-  }
-
-  private async cancelPayment(paymentId: string): Promise<void> {
-    try {
-      await this.bot.cancelDropsPayment({ payment_id: paymentId });
-    } catch {
-      /* already resolved or expired */
     }
   }
 

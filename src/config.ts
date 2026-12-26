@@ -43,7 +43,10 @@ function parseStakes(raw: string | undefined): number[] {
         .filter((n) => Number.isFinite(n) && n > 0),
     ),
   ).sort((a, b) => a - b);
-  return stakes.length > 0 ? stakes : defaults;
+  // The direct-payment UX pre-creates one pending request per stake and the
+  // backend allows at most 5 pending requests per bot+user.
+  const limited = stakes.slice(0, 5);
+  return limited.length > 0 ? limited : defaults;
 }
 
 function parseTtl(raw: string | undefined): number {
