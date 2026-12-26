@@ -81,21 +81,34 @@ function drawSuit(canvas: Canvas, suit: number, cx: number, cy: number, size: nu
   }
 }
 
+export interface DrawCardOptions {
+  faceDown?: boolean;
+  scale?: number;
+}
+
 export function drawPlayingCard(
   canvas: Canvas,
   card: CardShape,
   x: number,
   y: number,
-  faceDown = false,
+  options: DrawCardOptions | boolean = {},
 ): void {
-  canvas.fillRoundedRect(x + 4, y + 6, CARD_WIDTH, CARD_HEIGHT, 10, CARD_COLORS.shadow);
+  const opts: DrawCardOptions = typeof options === "boolean" ? { faceDown: options } : options;
+  const faceDown = Boolean(opts.faceDown);
+  const scale = opts.scale ?? 1;
+  const width = CARD_WIDTH * scale;
+  const height = CARD_HEIGHT * scale;
+  const radius = 10 * scale;
+  const border = Math.max(1, Math.round(2 * scale));
+
+  canvas.fillRoundedRect(x + 4 * scale, y + 6 * scale, width, height, radius, CARD_COLORS.shadow);
   if (faceDown) {
-    canvas.fillRoundedRect(x, y, CARD_WIDTH, CARD_HEIGHT, 10, CARD_COLORS.back);
-    canvas.strokeRect(x + 2, y + 2, CARD_WIDTH - 4, CARD_HEIGHT - 4, CARD_COLORS.backLight, 2);
-    const cx = x + CARD_WIDTH / 2;
-    const cy = y + CARD_HEIGHT / 2;
+    canvas.fillRoundedRect(x, y, width, height, radius, CARD_COLORS.back);
+    canvas.strokeRect(x + border, y + border, width - border * 2, height - border * 2, CARD_COLORS.backLight, border);
+    const cx = x + width / 2;
+    const cy = y + height / 2;
     for (let k = 0; k < 4; k++) {
-      const r = 26 - k * 4;
+      const r = (26 - k * 4) * scale;
       canvas.fillPolygon(
         [
           [cx, cy - r],
@@ -108,13 +121,21 @@ export function drawPlayingCard(
     }
     return;
   }
+
   const ink = card.suit === 1 || card.suit === 2 ? CARD_COLORS.red : CARD_COLORS.black;
-  canvas.fillRoundedRect(x, y, CARD_WIDTH, CARD_HEIGHT, 10, CARD_COLORS.white);
-  canvas.strokeRect(x + 1, y + 1, CARD_WIDTH - 2, CARD_HEIGHT - 2, CARD_COLORS.border, 2);
+  canvas.fillRoundedRect(x, y, width, height, radius, CARD_COLORS.white);
+  canvas.strokeRect(x + border, y + border, width - border * 2, height - border * 2, CARD_COLORS.border, border);
   const label = RANK_LABELS[card.rank] ?? "?";
-  canvas.drawText(label, x + 9, y + 9, ink, 2);
-  drawSuit(canvas, card.suit, x + 16, y + 42, 14, ink);
-  drawSuit(canvas, card.suit, x + CARD_WIDTH / 2, y + CARD_HEIGHT / 2 + 8, 42, ink);
-  const labelWidth = canvas.textWidth(label, 2);
-  canvas.drawText(label, x + CARD_WIDTH - 9 - labelWidth, y + CARD_HEIGHT - 9 - 7 * 2, ink, 2);
+  const fontScale = Math.max(1, Math.round(2 * scale));
+  canvas.drawText(label, x + 9 * scale, y + 9 * scale, ink, fontScale);
+  drawSuit(canvas, card.suit, x + 16 * scale, y + 42 * scale, 14 * scale, ink);
+  drawSuit(canvas, card.suit, x + width / 2, y + height / 2 + 8 * scale, 42 * scale, ink);
+  const labelWidth = canvas.textWidth(label, fontScale);
+  canvas.drawText(
+    label,
+    x + width - 9 * scale - labelWidth,
+    y + height - 9 * scale - 7 * fontScale,
+    ink,
+    fontScale,
+  );
 }

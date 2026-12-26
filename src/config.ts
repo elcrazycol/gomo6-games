@@ -6,6 +6,8 @@ export interface GamesConfig {
   baseUrl: string;
   stakes: number[];
   paymentTtlSeconds: number;
+  /** Return-to-player factor for probability-based games (Hi-Lo). */
+  rtp: number;
 }
 
 /** Minimal .env loader (KEY=VALUE) — existing process.env variables win. */
@@ -50,6 +52,12 @@ function parseTtl(raw: string | undefined): number {
   return Math.min(n, 600);
 }
 
+function parseRtp(raw: string | undefined): number {
+  const n = raw ? Number.parseFloat(raw) : NaN;
+  if (!Number.isFinite(n) || n <= 0 || n > 1) return 0.98;
+  return n;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): GamesConfig {
   const token = (env.GOMO6_BOT_TOKEN ?? "").trim();
   if (!token) {
@@ -65,5 +73,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GamesConfig {
     baseUrl,
     stakes: parseStakes(env.GAME_STAKES),
     paymentTtlSeconds: parseTtl(env.PAYMENT_TTL_SECONDS),
+    rtp: parseRtp(env.GAME_RTP),
   };
 }
