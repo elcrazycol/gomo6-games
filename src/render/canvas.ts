@@ -146,15 +146,16 @@ export class Canvas {
     scale = 2,
     align: TextAlign = "left",
     alpha = 255,
+    preserveCase = false,
   ): void {
-    const upper = text.toUpperCase();
-    const w = this.textWidth(upper, scale);
+    const rendered = preserveCase ? text : text.toUpperCase();
+    const w = this.textWidth(rendered, scale);
     let startX = x;
     if (align === "center") startX = x - w / 2;
     if (align === "right") startX = x - w;
     let cursor = startX;
-    for (const ch of upper) {
-      const glyph = FONT[ch] ?? FONT["?"];
+    for (const ch of rendered) {
+      const glyph = FONT[ch] ?? FONT[ch.toUpperCase()] ?? FONT["?"];
       for (let gy = 0; gy < 7; gy++) {
         for (let gx = 0; gx < 5; gx++) {
           if (glyph[gy][gx] === "1") {
