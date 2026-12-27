@@ -52,11 +52,16 @@ export class MinesController {
     private readonly rng: () => number = Math.random,
   ) {}
 
-  async start(chatId: string, userId: string, replyTo?: string): Promise<MinesSession> {
+  async start(
+    chatId: string,
+    userId: string,
+    replyTo?: string,
+    existingMessageId?: string,
+  ): Promise<MinesSession> {
     const session: MinesSession = {
       id: this.uniqueId(),
       chatId,
-      messageId: "",
+      messageId: existingMessageId ?? "",
       userId,
       phase: "bet",
       stake: 0,
@@ -69,6 +74,10 @@ export class MinesController {
     };
     this.touch(session);
     await this.preparePayments(session);
+    if (existingMessageId) {
+      await this.editOrSend(session);
+      return session;
+    }
     const msg = await this.bot.sendPhoto({
       chat_id: chatId,
       photo: this.pngBlob(session),
@@ -368,15 +377,17 @@ export class MinesController {
         if (!paymentId) continue;
         buttons.push({ text: formatDrops(stake), drops_payment_id: paymentId });
       }
+      const backRow: InlineKeyboardButton[] = [{ text: "Назад", callback_data: "menu:back" }];
       if (buttons.length === 0) {
         return {
           inline_keyboard: [
             diffRow,
             [{ text: "Повторить оплату", callback_data: `ms:refresh:${session.id}` }],
+            backRow,
           ],
         };
       }
-      return { inline_keyboard: [diffRow, ...chunkPairs(buttons)] };
+      return { inline_keyboard: [diffRow, ...chunkPairs(buttons), backRow] };
     }
 
     const rows: InlineKeyboardButton[][] = [];

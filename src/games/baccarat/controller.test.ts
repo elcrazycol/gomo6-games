@@ -135,6 +135,7 @@ describe("baccarat controller", () => {
     expect(
       flatButtons(t.photos[0].reply_markup).filter((b) => typeof b.drops_payment_id === "string"),
     ).toHaveLength(4);
+    expect(betKeyboard.at(-1)).toEqual([{ text: "Назад", callback_data: "menu:back" }]);
 
     // Switch to Banker: old pending payments are cancelled, new carry bet:banker.
     const oldIds = t.created.map((p) => p.id as string);

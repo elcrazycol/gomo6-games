@@ -59,11 +59,16 @@ export class BaccaratController {
     private readonly deckFactory: () => Card[] = () => createShoe(BACCARAT_DECKS),
   ) {}
 
-  async start(chatId: string, userId: string, replyTo?: string): Promise<BaccaratSession> {
+  async start(
+    chatId: string,
+    userId: string,
+    replyTo?: string,
+    existingMessageId?: string,
+  ): Promise<BaccaratSession> {
     const session: BaccaratSession = {
       id: this.uniqueId(),
       chatId,
-      messageId: "",
+      messageId: existingMessageId ?? "",
       userId,
       phase: "bet",
       stake: 0,
@@ -77,6 +82,10 @@ export class BaccaratController {
     };
     this.touch(session);
     await this.preparePayments(session);
+    if (existingMessageId) {
+      await this.editOrSend(session);
+      return session;
+    }
     const msg = await this.bot.sendPhoto({
       chat_id: chatId,
       photo: this.pngBlob(session),
@@ -294,15 +303,17 @@ export class BaccaratController {
         if (!paymentId) continue;
         buttons.push({ text: formatDrops(stake), drops_payment_id: paymentId });
       }
+      const backRow: InlineKeyboardButton[] = [{ text: "Назад", callback_data: "menu:back" }];
       if (buttons.length === 0) {
         return {
           inline_keyboard: [
             betRow,
             [{ text: "Повторить оплату", callback_data: `bc:refresh:${session.id}` }],
+            backRow,
           ],
         };
       }
-      return { inline_keyboard: [betRow, ...chunkPairs(buttons)] };
+      return { inline_keyboard: [betRow, ...chunkPairs(buttons), backRow] };
     }
     return {
       inline_keyboard: [[{ text: "Играть ещё", callback_data: `bc:again:${session.id}` }]],

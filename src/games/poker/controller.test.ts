@@ -60,9 +60,13 @@ describe("poker controller direct-payment flow", () => {
 
     expect(created).toHaveLength(4);
     expect(created.every((p) => p.payload.game === "poker")).toBe(true);
-    const betButtons = (photos[0].reply_markup.inline_keyboard as any[][]).flat();
+    const betRows = photos[0].reply_markup.inline_keyboard as any[][];
+    expect(betRows.at(-1)).toEqual([{ text: "Назад", callback_data: "menu:back" }]);
+    const betButtons = betRows
+      .flat()
+      .filter((b) => typeof b.drops_payment_id === "string");
     expect(betButtons.map((b) => b.text)).toEqual(["5 дропсов", "10 дропсов", "25 дропсов", "50 дропсов"]);
-    expect(betButtons.every((b) => typeof b.drops_payment_id === "string" && !b.callback_data)).toBe(true);
+    expect(betButtons.every((b) => !b.callback_data)).toBe(true);
 
     const gameId = created.find((p) => p.amount === 10)!.payload.gameId as string;
     await controller.handleUpdate({

@@ -36,11 +36,16 @@ export class HiLoController {
     private readonly ledger: PnlRecorder,
   ) {}
 
-  async start(chatId: string, userId: string, replyTo?: string): Promise<HiLoSession> {
+  async start(
+    chatId: string,
+    userId: string,
+    replyTo?: string,
+    existingMessageId?: string,
+  ): Promise<HiLoSession> {
     const session: HiLoSession = {
       id: this.uniqueId(),
       chatId,
-      messageId: "",
+      messageId: existingMessageId ?? "",
       userId,
       phase: "bet",
       stake: 0,
@@ -53,6 +58,10 @@ export class HiLoController {
     };
     this.touch(session);
     await this.preparePayments(session);
+    if (existingMessageId) {
+      await this.editOrSend(session);
+      return session;
+    }
     const msg = await this.bot.sendPhoto({
       chat_id: chatId,
       photo: this.pngBlob(session),
@@ -310,12 +319,16 @@ export class HiLoController {
         if (!paymentId) continue;
         buttons.push({ text: formatDrops(stake), drops_payment_id: paymentId });
       }
+      const backRow: InlineKeyboardButton[] = [{ text: "Назад", callback_data: "menu:back" }];
       if (buttons.length === 0) {
         return {
-          inline_keyboard: [[{ text: "Повторить оплату", callback_data: `hl:refresh:${session.id}` }]],
+          inline_keyboard: [
+            [{ text: "Повторить оплату", callback_data: `hl:refresh:${session.id}` }],
+            backRow,
+          ],
         };
       }
-      return { inline_keyboard: chunkPairs(buttons) };
+      return { inline_keyboard: [...chunkPairs(buttons), backRow] };
     }
     if (session.phase === "player" && session.currentCard) {
       const odds = getHiLoOdds(session.deck, session.currentCard, this.config.rtp);

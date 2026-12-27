@@ -116,6 +116,7 @@ describe("mines controller", () => {
     expect(
       flatButtons(t.photos[0].reply_markup).filter((b) => typeof b.drops_payment_id === "string"),
     ).toHaveLength(4);
+    expect(betKeyboard.at(-1)).toEqual([{ text: "Назад", callback_data: "menu:back" }]);
 
     // Switch difficulty to 3 mines: old pending payments are cancelled and
     // new ones are created with mines:3 in their payload.

@@ -98,6 +98,27 @@ async function sendMenu(chatId: string, replyTo?: string): Promise<void> {
   });
 }
 
+async function showMenuInPlace(chatId: string, messageId?: string): Promise<void> {
+  if (!messageId) {
+    await sendMenu(chatId);
+    return;
+  }
+  try {
+    await bot.editMessageMedia({
+      chat_id: chatId,
+      message_id: messageId,
+      media: {
+        type: "photo",
+        media: new Blob([new Uint8Array(getMenuBanner())], { type: "image/png" }),
+      },
+      reply_markup: menuKeyboard,
+    });
+  } catch (err) {
+    console.warn("[games] edit menu failed, sending fresh menu:", (err as Error).message);
+    await sendMenu(chatId, messageId);
+  }
+}
+
 async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
   await bot.sendMessage({
     chat_id: chatId,
@@ -183,9 +204,14 @@ async function sendRules(chatId: string, replyTo?: string): Promise<void> {
   });
 }
 
-async function startBlackjack(chatId: string, userId: string, replyTo?: string): Promise<void> {
+async function startBlackjack(
+  chatId: string,
+  userId: string,
+  replyTo?: string,
+  existingMessageId?: string,
+): Promise<void> {
   try {
-    await blackjack.start(chatId, userId, replyTo);
+    await blackjack.start(chatId, userId, replyTo, existingMessageId);
   } catch (err) {
     console.error("[games] start blackjack failed:", (err as Error).message);
     await bot.sendMessage({
@@ -196,9 +222,14 @@ async function startBlackjack(chatId: string, userId: string, replyTo?: string):
   }
 }
 
-async function startHiLo(chatId: string, userId: string, replyTo?: string): Promise<void> {
+async function startHiLo(
+  chatId: string,
+  userId: string,
+  replyTo?: string,
+  existingMessageId?: string,
+): Promise<void> {
   try {
-    await hilo.start(chatId, userId, replyTo);
+    await hilo.start(chatId, userId, replyTo, existingMessageId);
   } catch (err) {
     console.error("[games] start hilo failed:", (err as Error).message);
     await bot.sendMessage({
@@ -209,9 +240,14 @@ async function startHiLo(chatId: string, userId: string, replyTo?: string): Prom
   }
 }
 
-async function startDice(chatId: string, userId: string, replyTo?: string): Promise<void> {
+async function startDice(
+  chatId: string,
+  userId: string,
+  replyTo?: string,
+  existingMessageId?: string,
+): Promise<void> {
   try {
-    await dice.start(chatId, userId, replyTo);
+    await dice.start(chatId, userId, replyTo, existingMessageId);
   } catch (err) {
     console.error("[games] start dice failed:", (err as Error).message);
     await bot.sendMessage({
@@ -222,9 +258,14 @@ async function startDice(chatId: string, userId: string, replyTo?: string): Prom
   }
 }
 
-async function startPoker(chatId: string, userId: string, replyTo?: string): Promise<void> {
+async function startPoker(
+  chatId: string,
+  userId: string,
+  replyTo?: string,
+  existingMessageId?: string,
+): Promise<void> {
   try {
-    await poker.start(chatId, userId, replyTo);
+    await poker.start(chatId, userId, replyTo, existingMessageId);
   } catch (err) {
     console.error("[games] start poker failed:", (err as Error).message);
     await bot.sendMessage({
@@ -235,9 +276,14 @@ async function startPoker(chatId: string, userId: string, replyTo?: string): Pro
   }
 }
 
-async function startMines(chatId: string, userId: string, replyTo?: string): Promise<void> {
+async function startMines(
+  chatId: string,
+  userId: string,
+  replyTo?: string,
+  existingMessageId?: string,
+): Promise<void> {
   try {
-    await mines.start(chatId, userId, replyTo);
+    await mines.start(chatId, userId, replyTo, existingMessageId);
   } catch (err) {
     console.error("[games] start mines failed:", (err as Error).message);
     await bot.sendMessage({
@@ -248,9 +294,14 @@ async function startMines(chatId: string, userId: string, replyTo?: string): Pro
   }
 }
 
-async function startBaccarat(chatId: string, userId: string, replyTo?: string): Promise<void> {
+async function startBaccarat(
+  chatId: string,
+  userId: string,
+  replyTo?: string,
+  existingMessageId?: string,
+): Promise<void> {
   try {
-    await baccarat.start(chatId, userId, replyTo);
+    await baccarat.start(chatId, userId, replyTo, existingMessageId);
   } catch (err) {
     console.error("[games] start baccarat failed:", (err as Error).message);
     await bot.sendMessage({
@@ -342,6 +393,15 @@ for (const command of ["donate", "donat"]) {
 
 bot.on("callback_query", async (ctx: CallbackContext) => {
   const data = ctx.data || "";
+  if (data === "menu:back") {
+    try {
+      await ctx.answer();
+    } catch {
+      /* callback query may have expired */
+    }
+    await showMenuInPlace(ctx.chatId, ctx.callbackQuery.message?.message_id);
+    return;
+  }
   if (
     data === "menu:blackjack" ||
     data === "menu:hilo" ||
@@ -356,22 +416,22 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
     } catch {
       /* callback query may have expired */
     }
-    const replyTo = ctx.callbackQuery.message?.message_id;
+    const messageId = ctx.callbackQuery.message?.message_id;
     if (data === "menu:blackjack") {
-      await startBlackjack(ctx.chatId, ctx.from.id, replyTo);
+      await startBlackjack(ctx.chatId, ctx.from.id, undefined, messageId);
     } else if (data === "menu:hilo") {
-      await startHiLo(ctx.chatId, ctx.from.id, replyTo);
+      await startHiLo(ctx.chatId, ctx.from.id, undefined, messageId);
     } else if (data === "menu:dice") {
-      await startDice(ctx.chatId, ctx.from.id, replyTo);
+      await startDice(ctx.chatId, ctx.from.id, undefined, messageId);
     } else if (data === "menu:poker") {
-      await startPoker(ctx.chatId, ctx.from.id, replyTo);
+      await startPoker(ctx.chatId, ctx.from.id, undefined, messageId);
     } else if (data === "menu:mines") {
-      await startMines(ctx.chatId, ctx.from.id, replyTo);
+      await startMines(ctx.chatId, ctx.from.id, undefined, messageId);
     } else if (data === "menu:baccarat") {
-      await startBaccarat(ctx.chatId, ctx.from.id, replyTo);
+      await startBaccarat(ctx.chatId, ctx.from.id, undefined, messageId);
     } else {
       try {
-        await donate.open(ctx.chatId, ctx.from.id, replyTo);
+        await donate.open(ctx.chatId, ctx.from.id, messageId);
       } catch (err) {
         console.error("[games] open donate failed:", (err as Error).message);
       }
