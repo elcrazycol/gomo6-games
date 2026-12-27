@@ -2,6 +2,7 @@ import { Bot, type CallbackContext, type InlineKeyboardMarkup, type MessageConte
 import { loadConfig, loadEnvFile, type GamesConfig } from "./config";
 import { JsonPnlStore, PnlLedger, formatPnlReport } from "./core/ledger";
 import { PaymentRegistry } from "./core/payments";
+import { renderMenuBanner } from "./render/menu";
 import { DonateController } from "./donate/controller";
 import { JsonDonateStore } from "./donate/store";
 import { BaccaratController } from "./games/baccarat/controller";
@@ -81,25 +82,17 @@ const menuKeyboard: InlineKeyboardMarkup = {
   ],
 };
 
+let menuBanner: Buffer | null = null;
+
+function getMenuBanner(): Buffer {
+  if (!menuBanner) menuBanner = renderMenuBanner();
+  return menuBanner;
+}
+
 async function sendMenu(chatId: string, replyTo?: string): Promise<void> {
-  await bot.sendMessage({
+  await bot.sendPhoto({
     chat_id: chatId,
-    text: [
-      "<b>Gomo6 Games</b>",
-      "",
-      "Игры на дропсы внутри Gomo6. Выбирай игру:",
-      "",
-      "<b>Блэкджек (21)</b> — набери 21 или остановись раньше дилера.",
-      "<b>hilo</b> — угадывай следующую карту и множь ставку, пока не заберёшь.",
-      "<b>Кубик</b> — бросок двух кубиков: меньше 7, ровно 7 или больше 7.",
-      "<b>Видеопокер</b> — 5-карточный покер 1:1 с дилером: оставляй карты, меняй, сравнивай комбинации.",
-      "<b>Mines</b> — поле 5×5 с минами: открывай клетки, множь ставку и забирай в любой момент.",
-      "<b>Бакара</b> — ставка на Игрока, Банкира или Ничью, карты раздаются по правилам Punto Banco.",
-      "<b>Донат в банк</b> — доля в банке с ежедневными процентами и выводом в любой момент.",
-      "",
-      "Команды: /blackjack, /hilo, /dice, /poker, /mines, /baccarat, /donate, /rules, /help",
-    ].join("\n"),
-    parse_mode: "HTML",
+    photo: new Blob([new Uint8Array(getMenuBanner())], { type: "image/png" }),
     reply_to_message_id: replyTo,
     reply_markup: menuKeyboard,
   });
