@@ -174,6 +174,8 @@ describe("donate controller", () => {
     expect(t.created.map((p) => p.amount)).toEqual([10, 25, 50, 100]);
     expect(t.created.every((p) => p.payload.kind === "donate")).toBe(true);
     expect(t.created.every((p) => p.payload.userId === "u1")).toBe(true);
+    expect(t.edits.at(-1)!.text).toContain("Своя сумма: /donate 100");
+    expect(t.edits.at(-1)!.text).not.toContain("<code>");
     const topupButtons = flatButtons(t.edits.at(-1)!.reply_markup);
     expect(
       topupButtons
