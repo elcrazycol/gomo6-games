@@ -137,6 +137,7 @@ npm start
 | `DONATE_AMOUNTS` | `10,25,50,100` | пресеты пополнения через запятую (до 5) |
 | `DONATE_MAX_AMOUNT` | `1000000` | максимум для `/donate <сумма>` |
 | `DONATE_STORE_PATH` | `data/donate.json` | файл состояния банка донатов |
+| `PAYMENTS_STORE_PATH` | `data/payments.json` | файл pending-платежей (переживают рестарт и отменяются) |
 | `LEDGER_STORE_PATH` | `data/ledger.json` | файл PnL/RTP ledger по играм |
 | `PNL_ADMIN_IDS` | — | id пользователей через запятую для доступа к `/pnl` (пусто — всем) |
 

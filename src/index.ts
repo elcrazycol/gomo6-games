@@ -30,7 +30,7 @@ const bot = new Bot({
   baseUrl: config.baseUrl,
 });
 
-const payments = new PaymentRegistry(bot);
+const payments = new PaymentRegistry(bot, config.paymentsStorePath);
 const ledger = new PnlLedger(new JsonPnlStore(config.ledger.storePath));
 const blackjack = new BlackjackController(bot, config, payments, ledger);
 const hilo = new HiLoController(bot, config, payments, ledger);
@@ -399,6 +399,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
     } catch {
       /* callback query may have expired */
     }
+    await payments.cancelAll(ctx.from.id);
     await showMenuInPlace(ctx.chatId, ctx.callbackQuery.message?.message_id);
     return;
   }

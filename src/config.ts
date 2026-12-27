@@ -27,6 +27,8 @@ export interface GamesConfig {
   rtp: number;
   donate: DonateConfig;
   ledger: LedgerConfig;
+  /** JSON file persisting pending payment requests across restarts. */
+  paymentsStorePath?: string;
 }
 
 /** Minimal .env loader (KEY=VALUE) — existing process.env variables win. */
@@ -168,5 +170,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GamesConfig {
     rtp: parseRtp(env.GAME_RTP),
     donate: parseDonateConfig(env),
     ledger: parseLedgerConfig(env),
+    paymentsStorePath:
+      (env.PAYMENTS_STORE_PATH ?? "data/payments.json").trim() || "data/payments.json",
   };
 }
