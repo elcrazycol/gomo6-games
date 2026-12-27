@@ -10,6 +10,16 @@ const config: GamesConfig = {
   stakes: [5, 10, 25, 50],
   paymentTtlSeconds: 600,
   rtp: 0.98,
+  donate: {
+    dailyRate: 0.015,
+    reserveMult: 4,
+    slashCap: 0.25,
+    healthFull: 1.5,
+    healthThrottle: 1.1,
+    amounts: [10, 25, 50, 100],
+    maxAmount: 1_000_000,
+    storePath: "data/donate.test.json",
+  },
 };
 
 describe("dice controller direct-payment flow", () => {

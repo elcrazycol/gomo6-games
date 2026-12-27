@@ -1,6 +1,8 @@
 import { Bot, type CallbackContext, type InlineKeyboardMarkup, type MessageContext, type Update } from "@gomo6/bot";
 import { loadConfig, loadEnvFile, type GamesConfig } from "./config";
 import { PaymentRegistry } from "./core/payments";
+import { DonateController } from "./donate/controller";
+import { JsonDonateStore } from "./donate/store";
 import { BlackjackController } from "./games/blackjack/controller";
 import { DiceController } from "./games/dice/controller";
 import { HiLoController } from "./games/hilo/controller";
@@ -29,6 +31,12 @@ const blackjack = new BlackjackController(bot, config, payments);
 const hilo = new HiLoController(bot, config, payments);
 const dice = new DiceController(bot, config, payments);
 const poker = new PokerController(bot, config, payments);
+const donate = new DonateController(
+  bot,
+  config,
+  payments,
+  new JsonDonateStore(config.donate.storePath),
+);
 
 bot.on("error", (err) => {
   console.error("[games] error:", (err as Error).message);
@@ -47,6 +55,8 @@ const KNOWN_COMMANDS = new Set([
   "hl",
   "dice",
   "poker",
+  "donate",
+  "donat",
 ]);
 
 const menuKeyboard: InlineKeyboardMarkup = {
@@ -55,6 +65,7 @@ const menuKeyboard: InlineKeyboardMarkup = {
     [{ text: "hilo", callback_data: "menu:hilo" }],
     [{ text: "Кубик", callback_data: "menu:dice" }],
     [{ text: "Видеопокер", callback_data: "menu:poker" }],
+    [{ text: "Донат в банк", callback_data: "menu:donate" }],
   ],
 };
 
@@ -70,8 +81,9 @@ async function sendMenu(chatId: string, replyTo?: string): Promise<void> {
       "<b>hilo</b> — угадывай следующую карту и множь ставку, пока не заберёшь.",
       "<b>Кубик</b> — бросок двух кубиков: меньше 7, ровно 7 или больше 7.",
       "<b>Видеопокер</b> — 5-карточный покер 1:1 с дилером: оставляй карты, меняй, сравнивай комбинации.",
+      "<b>Донат в банк</b> — доля в банке с ежедневными процентами и выводом в любой момент.",
       "",
-      "Команды: /blackjack, /hilo, /dice, /poker, /rules, /help",
+      "Команды: /blackjack, /hilo, /dice, /poker, /donate, /rules, /help",
     ].join("\n"),
     parse_mode: "HTML",
     reply_to_message_id: replyTo,
@@ -89,6 +101,8 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
       "/hilo (или /hl) — начать hilo",
       "/dice — начать игру в кубик",
       "/poker — начать видеопокер",
+      "/donate — банк донатов: доля, проценты и вывод",
+      "/donate 50 — пополнить банк на свою сумму",
       "/games — меню игр",
       "/rules — правила игр",
       "/help — эта справка",
@@ -103,6 +117,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
         [{ text: "hilo", callback_data: "menu:hilo" }],
         [{ text: "Кубик", callback_data: "menu:dice" }],
         [{ text: "Видеопокер", callback_data: "menu:poker" }],
+        [{ text: "Донат в банк", callback_data: "menu:donate" }],
       ],
     },
   });
@@ -135,6 +150,11 @@ async function sendRules(chatId: string, replyTo?: string): Promise<void> {
       "Сравниваются финальные комбинации. Ничья возвращает ставку, победа платит по таблице (множитель к ставке):",
       "старшая карта ×1.2 · пара ×1.4 · две пары ×1.8 · сет ×2.2",
       "стрит ×4 · флеш ×5 · фулл-хаус ×8 · каре ×15 · стрит-флеш ×60 · роял-флеш ×200",
+      "",
+      "<b>Донат в банк</b>",
+      "Донат покупает долю в банке. Цена доли пересчитывается каждый день в 00:00 UTC и растёт, пока банк здоров.",
+      "Если покрытие банка (баланс / обязательства) падает — проценты замедляются, а при покрытии ниже ×1 часть доли сгорает.",
+      "Выводить можно частями в любой момент, если после выплаты у банка останется минимум ×4 от суммы вывода.",
     ].join("\n"),
     parse_mode: "HTML",
     reply_to_message_id: replyTo,
@@ -233,9 +253,30 @@ bot.command("poker", async (ctx: MessageContext) => {
   await startPoker(ctx.chatId, ctx.from.id, ctx.messageId);
 });
 
+for (const command of ["donate", "donat"]) {
+  bot.command(command, async (ctx: MessageContext) => {
+    try {
+      await donate.handleCommand(ctx, ctx.args);
+    } catch (err) {
+      console.error("[games] donate command failed:", (err as Error).message);
+      await bot.sendMessage({
+        chat_id: ctx.chatId,
+        text: "Не удалось открыть банк донатов — попробуй ещё раз.",
+        reply_to_message_id: ctx.messageId,
+      });
+    }
+  });
+}
+
 bot.on("callback_query", async (ctx: CallbackContext) => {
   const data = ctx.data || "";
-  if (data === "menu:blackjack" || data === "menu:hilo" || data === "menu:dice" || data === "menu:poker") {
+  if (
+    data === "menu:blackjack" ||
+    data === "menu:hilo" ||
+    data === "menu:dice" ||
+    data === "menu:poker" ||
+    data === "menu:donate"
+  ) {
     try {
       await ctx.answer();
     } catch {
@@ -248,8 +289,14 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
       await startHiLo(ctx.chatId, ctx.from.id, replyTo);
     } else if (data === "menu:dice") {
       await startDice(ctx.chatId, ctx.from.id, replyTo);
-    } else {
+    } else if (data === "menu:poker") {
       await startPoker(ctx.chatId, ctx.from.id, replyTo);
+    } else {
+      try {
+        await donate.open(ctx.chatId, ctx.from.id, replyTo);
+      } catch (err) {
+        console.error("[games] open donate failed:", (err as Error).message);
+      }
     }
     return;
   }
@@ -258,6 +305,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
     if (await hilo.handleCallback(ctx)) return;
     if (await dice.handleCallback(ctx)) return;
     if (await poker.handleCallback(ctx)) return;
+    if (await donate.handleCallback(ctx)) return;
   } catch (err) {
     console.error("[games] callback error:", (err as Error).message);
     try {
@@ -269,7 +317,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
 });
 
 bot.on("update", async (update: Update) => {
-  for (const controller of [blackjack, hilo, dice, poker]) {
+  for (const controller of [blackjack, hilo, dice, poker, donate]) {
     try {
       await controller.handleUpdate(update);
     } catch (err) {
@@ -295,7 +343,7 @@ async function bootstrap(): Promise<void> {
     });
     await bot.setMyDescription({
       description:
-        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo, Кубик и Видеопокер 1:1 с дилером. Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
+        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo, Кубик и Видеопокер 1:1 с дилером, а ещё банк донатов с ежедневными процентами. Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
     });
     await bot.setMyCommands({
       commands: [
@@ -304,6 +352,7 @@ async function bootstrap(): Promise<void> {
         { command: "hilo", description: "Играть в hilo" },
         { command: "dice", description: "Играть в кубик" },
         { command: "poker", description: "Играть в видеопокер" },
+        { command: "donate", description: "Банк донатов: доля, проценты, вывод" },
         { command: "rules", description: "Правила игр" },
         { command: "help", description: "Справка по командам" },
       ],
@@ -319,7 +368,7 @@ async function bootstrap(): Promise<void> {
     /* getMe is only informational */
   }
   console.log(
-    `[games] baseUrl=${config.baseUrl} stakes=${config.stakes.join(",")} rtp=${config.rtp} paymentTtl=${config.paymentTtlSeconds}s`,
+    `[games] baseUrl=${config.baseUrl} stakes=${config.stakes.join(",")} rtp=${config.rtp} paymentTtl=${config.paymentTtlSeconds}s donateRate=${config.donate.dailyRate} reserveMult=${config.donate.reserveMult}`,
   );
   await bot.startPolling({ timeout: 25 });
 }
