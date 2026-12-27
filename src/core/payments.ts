@@ -74,6 +74,8 @@ export class PaymentRegistry {
 interface PrepareOptions {
   game: string;
   description: string;
+  /** Extra fields merged into each payment payload (e.g. Mines difficulty). */
+  extraPayload?: Record<string, unknown>;
 }
 
 /**
@@ -103,6 +105,7 @@ export async function prepareStakePayments(
             game: options.game,
             gameId: session.id,
             stake,
+            ...(options.extraPayload ?? {}),
           },
           idempotency_key: `${options.game}:${session.id}:bet:${seq}:${stake}`,
           expires_in: config.paymentTtlSeconds,

@@ -7,6 +7,7 @@ import { JsonDonateStore } from "./donate/store";
 import { BlackjackController } from "./games/blackjack/controller";
 import { DiceController } from "./games/dice/controller";
 import { HiLoController } from "./games/hilo/controller";
+import { MinesController } from "./games/mines/controller";
 import { PokerController } from "./games/poker/controller";
 
 loadEnvFile();
@@ -33,6 +34,7 @@ const blackjack = new BlackjackController(bot, config, payments, ledger);
 const hilo = new HiLoController(bot, config, payments, ledger);
 const dice = new DiceController(bot, config, payments, ledger);
 const poker = new PokerController(bot, config, payments, ledger);
+const mines = new MinesController(bot, config, payments, ledger);
 const donate = new DonateController(
   bot,
   config,
@@ -57,6 +59,7 @@ const KNOWN_COMMANDS = new Set([
   "hl",
   "dice",
   "poker",
+  "mines",
   "donate",
   "donat",
   "pnl",
@@ -68,6 +71,7 @@ const menuKeyboard: InlineKeyboardMarkup = {
     [{ text: "hilo", callback_data: "menu:hilo" }],
     [{ text: "Кубик", callback_data: "menu:dice" }],
     [{ text: "Видеопокер", callback_data: "menu:poker" }],
+    [{ text: "Mines", callback_data: "menu:mines" }],
     [{ text: "Донат в банк", callback_data: "menu:donate" }],
   ],
 };
@@ -84,9 +88,10 @@ async function sendMenu(chatId: string, replyTo?: string): Promise<void> {
       "<b>hilo</b> — угадывай следующую карту и множь ставку, пока не заберёшь.",
       "<b>Кубик</b> — бросок двух кубиков: меньше 7, ровно 7 или больше 7.",
       "<b>Видеопокер</b> — 5-карточный покер 1:1 с дилером: оставляй карты, меняй, сравнивай комбинации.",
+      "<b>Mines</b> — поле 5×5 с минами: открывай клетки, множь ставку и забирай в любой момент.",
       "<b>Донат в банк</b> — доля в банке с ежедневными процентами и выводом в любой момент.",
       "",
-      "Команды: /blackjack, /hilo, /dice, /poker, /donate, /rules, /help",
+      "Команды: /blackjack, /hilo, /dice, /poker, /mines, /donate, /rules, /help",
     ].join("\n"),
     parse_mode: "HTML",
     reply_to_message_id: replyTo,
@@ -104,6 +109,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
       "/hilo (или /hl) — начать hilo",
       "/dice — начать игру в кубик",
       "/poker — начать видеопокер",
+      "/mines — начать Mines (сапёр)",
       "/donate — банк донатов: доля, проценты и вывод",
       "/donate 50 — пополнить банк на свою сумму",
       "/pnl — PnL и фактический RTP по играм",
@@ -121,6 +127,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
         [{ text: "hilo", callback_data: "menu:hilo" }],
         [{ text: "Кубик", callback_data: "menu:dice" }],
         [{ text: "Видеопокер", callback_data: "menu:poker" }],
+        [{ text: "Mines", callback_data: "menu:mines" }],
         [{ text: "Донат в банк", callback_data: "menu:donate" }],
       ],
     },
@@ -154,6 +161,11 @@ async function sendRules(chatId: string, replyTo?: string): Promise<void> {
       "Сравниваются финальные комбинации. Ничья возвращает ставку, победа платит по таблице (множитель к ставке):",
       "старшая карта ×1.2 · пара ×1.4 · две пары ×1.8 · сет ×2.2",
       "стрит ×4 · флеш ×5 · фулл-хаус ×8 · каре ×15 · стрит-флеш ×60 · роял-флеш ×200",
+      "",
+      "<b>Mines</b>",
+      "На поле 5×5 спрятаны мины (3, 5 или 7 — выбираешь до ставки). Открывай клетки: каждая безопасная повышает множитель.",
+      "В любой момент можно нажать «Забрать» и получить ставку × текущий множитель. Мина сжигает ставку.",
+      "Множитель считается от реальных шансов: RTP / вероятность открыть все клетки подряд, максимум ×250.",
       "",
       "<b>Донат в банк</b>",
       "Донат покупает долю в банке. Цена доли пересчитывается каждый день в 00:00 UTC и растёт, пока банк здоров.",
@@ -217,6 +229,19 @@ async function startPoker(chatId: string, userId: string, replyTo?: string): Pro
   }
 }
 
+async function startMines(chatId: string, userId: string, replyTo?: string): Promise<void> {
+  try {
+    await mines.start(chatId, userId, replyTo);
+  } catch (err) {
+    console.error("[games] start mines failed:", (err as Error).message);
+    await bot.sendMessage({
+      chat_id: chatId,
+      text: "Не удалось открыть поле Mines — попробуй ещё раз.",
+      reply_to_message_id: replyTo,
+    });
+  }
+}
+
 bot.command("start", async (ctx: MessageContext) => {
   await sendMenu(ctx.chatId, ctx.messageId);
 });
@@ -257,6 +282,10 @@ bot.command("poker", async (ctx: MessageContext) => {
   await startPoker(ctx.chatId, ctx.from.id, ctx.messageId);
 });
 
+bot.command("mines", async (ctx: MessageContext) => {
+  await startMines(ctx.chatId, ctx.from.id, ctx.messageId);
+});
+
 bot.command("pnl", async (ctx: MessageContext) => {
   const admins = config.ledger.adminIds;
   if (admins.length > 0 && !admins.includes(ctx.from.id)) {
@@ -293,6 +322,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
     data === "menu:hilo" ||
     data === "menu:dice" ||
     data === "menu:poker" ||
+    data === "menu:mines" ||
     data === "menu:donate"
   ) {
     try {
@@ -309,6 +339,8 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
       await startDice(ctx.chatId, ctx.from.id, replyTo);
     } else if (data === "menu:poker") {
       await startPoker(ctx.chatId, ctx.from.id, replyTo);
+    } else if (data === "menu:mines") {
+      await startMines(ctx.chatId, ctx.from.id, replyTo);
     } else {
       try {
         await donate.open(ctx.chatId, ctx.from.id, replyTo);
@@ -323,6 +355,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
     if (await hilo.handleCallback(ctx)) return;
     if (await dice.handleCallback(ctx)) return;
     if (await poker.handleCallback(ctx)) return;
+    if (await mines.handleCallback(ctx)) return;
     if (await donate.handleCallback(ctx)) return;
   } catch (err) {
     console.error("[games] callback error:", (err as Error).message);
@@ -335,7 +368,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
 });
 
 bot.on("update", async (update: Update) => {
-  for (const controller of [blackjack, hilo, dice, poker, donate]) {
+  for (const controller of [blackjack, hilo, dice, poker, mines, donate]) {
     try {
       await controller.handleUpdate(update);
     } catch (err) {
@@ -361,7 +394,7 @@ async function bootstrap(): Promise<void> {
     });
     await bot.setMyDescription({
       description:
-        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo, Кубик и Видеопокер 1:1 с дилером, а ещё банк донатов с ежедневными процентами. Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
+        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo, Кубик, Видеопокер 1:1 с дилером и Mines, а ещё банк донатов с ежедневными процентами. Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
     });
     await bot.setMyCommands({
       commands: [
@@ -370,6 +403,7 @@ async function bootstrap(): Promise<void> {
         { command: "hilo", description: "Играть в hilo" },
         { command: "dice", description: "Играть в кубик" },
         { command: "poker", description: "Играть в видеопокер" },
+        { command: "mines", description: "Играть в Mines (сапёр)" },
         { command: "donate", description: "Банк донатов: доля, проценты, вывод" },
         { command: "pnl", description: "PnL и фактический RTP по играм" },
         { command: "rules", description: "Правила игр" },
