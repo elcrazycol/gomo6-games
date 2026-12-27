@@ -4,6 +4,7 @@ import { JsonPnlStore, PnlLedger, formatPnlReport } from "./core/ledger";
 import { PaymentRegistry } from "./core/payments";
 import { DonateController } from "./donate/controller";
 import { JsonDonateStore } from "./donate/store";
+import { BaccaratController } from "./games/baccarat/controller";
 import { BlackjackController } from "./games/blackjack/controller";
 import { DiceController } from "./games/dice/controller";
 import { HiLoController } from "./games/hilo/controller";
@@ -35,6 +36,7 @@ const hilo = new HiLoController(bot, config, payments, ledger);
 const dice = new DiceController(bot, config, payments, ledger);
 const poker = new PokerController(bot, config, payments, ledger);
 const mines = new MinesController(bot, config, payments, ledger);
+const baccarat = new BaccaratController(bot, config, payments, ledger);
 const donate = new DonateController(
   bot,
   config,
@@ -60,6 +62,8 @@ const KNOWN_COMMANDS = new Set([
   "dice",
   "poker",
   "mines",
+  "baccarat",
+  "bac",
   "donate",
   "donat",
   "pnl",
@@ -72,6 +76,7 @@ const menuKeyboard: InlineKeyboardMarkup = {
     [{ text: "Кубик", callback_data: "menu:dice" }],
     [{ text: "Видеопокер", callback_data: "menu:poker" }],
     [{ text: "Mines", callback_data: "menu:mines" }],
+    [{ text: "Бакара", callback_data: "menu:baccarat" }],
     [{ text: "Донат в банк", callback_data: "menu:donate" }],
   ],
 };
@@ -89,9 +94,10 @@ async function sendMenu(chatId: string, replyTo?: string): Promise<void> {
       "<b>Кубик</b> — бросок двух кубиков: меньше 7, ровно 7 или больше 7.",
       "<b>Видеопокер</b> — 5-карточный покер 1:1 с дилером: оставляй карты, меняй, сравнивай комбинации.",
       "<b>Mines</b> — поле 5×5 с минами: открывай клетки, множь ставку и забирай в любой момент.",
+      "<b>Бакара</b> — ставка на Игрока, Банкира или Ничью, карты раздаются по правилам Punto Banco.",
       "<b>Донат в банк</b> — доля в банке с ежедневными процентами и выводом в любой момент.",
       "",
-      "Команды: /blackjack, /hilo, /dice, /poker, /mines, /donate, /rules, /help",
+      "Команды: /blackjack, /hilo, /dice, /poker, /mines, /baccarat, /donate, /rules, /help",
     ].join("\n"),
     parse_mode: "HTML",
     reply_to_message_id: replyTo,
@@ -110,6 +116,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
       "/dice — начать игру в кубик",
       "/poker — начать видеопокер",
       "/mines — начать Mines (сапёр)",
+      "/baccarat (или /bac) — начать бакару",
       "/donate — банк донатов: доля, проценты и вывод",
       "/donate 50 — пополнить банк на свою сумму",
       "/pnl — PnL и фактический RTP по играм",
@@ -128,6 +135,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
         [{ text: "Кубик", callback_data: "menu:dice" }],
         [{ text: "Видеопокер", callback_data: "menu:poker" }],
         [{ text: "Mines", callback_data: "menu:mines" }],
+        [{ text: "Бакара", callback_data: "menu:baccarat" }],
         [{ text: "Донат в банк", callback_data: "menu:donate" }],
       ],
     },
@@ -166,6 +174,11 @@ async function sendRules(chatId: string, replyTo?: string): Promise<void> {
       "На поле 5×5 спрятаны мины (3, 5 или 7 — выбираешь до ставки). Открывай клетки: каждая безопасная повышает множитель.",
       "В любой момент можно нажать «Забрать» и получить ставку × текущий множитель. Мина сжигает ставку.",
       "Множитель считается от реальных шансов: RTP / вероятность открыть все клетки подряд, максимум ×250.",
+      "",
+      "<b>Бакара (Punto Banco)</b>",
+      "Выбери ставку: Игрок, Банкир или Ничья, затем ставку из списка. Карты раздаются автоматически по правилам Punto Banco из 8 колод.",
+      "Туз = 1, 2–9 по номиналу, 10/валет/дама/король = 0. Сумма руки — по модулю 10; 8 или 9 с двух карт — натурал.",
+      "Выплаты: Игрок 1:1, Банкир 0.95:1 (комиссия 5%), Ничья 8:1. При ничьей ставки на Игрока и Банкира возвращаются.",
       "",
       "<b>Донат в банк</b>",
       "Донат покупает долю в банке. Цена доли пересчитывается каждый день в 00:00 UTC и растёт, пока банк здоров.",
@@ -242,6 +255,19 @@ async function startMines(chatId: string, userId: string, replyTo?: string): Pro
   }
 }
 
+async function startBaccarat(chatId: string, userId: string, replyTo?: string): Promise<void> {
+  try {
+    await baccarat.start(chatId, userId, replyTo);
+  } catch (err) {
+    console.error("[games] start baccarat failed:", (err as Error).message);
+    await bot.sendMessage({
+      chat_id: chatId,
+      text: "Не удалось открыть стол бакары — попробуй ещё раз.",
+      reply_to_message_id: replyTo,
+    });
+  }
+}
+
 bot.command("start", async (ctx: MessageContext) => {
   await sendMenu(ctx.chatId, ctx.messageId);
 });
@@ -286,6 +312,12 @@ bot.command("mines", async (ctx: MessageContext) => {
   await startMines(ctx.chatId, ctx.from.id, ctx.messageId);
 });
 
+for (const command of ["baccarat", "bac"]) {
+  bot.command(command, async (ctx: MessageContext) => {
+    await startBaccarat(ctx.chatId, ctx.from.id, ctx.messageId);
+  });
+}
+
 bot.command("pnl", async (ctx: MessageContext) => {
   const admins = config.ledger.adminIds;
   if (admins.length > 0 && !admins.includes(ctx.from.id)) {
@@ -323,6 +355,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
     data === "menu:dice" ||
     data === "menu:poker" ||
     data === "menu:mines" ||
+    data === "menu:baccarat" ||
     data === "menu:donate"
   ) {
     try {
@@ -341,6 +374,8 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
       await startPoker(ctx.chatId, ctx.from.id, replyTo);
     } else if (data === "menu:mines") {
       await startMines(ctx.chatId, ctx.from.id, replyTo);
+    } else if (data === "menu:baccarat") {
+      await startBaccarat(ctx.chatId, ctx.from.id, replyTo);
     } else {
       try {
         await donate.open(ctx.chatId, ctx.from.id, replyTo);
@@ -356,6 +391,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
     if (await dice.handleCallback(ctx)) return;
     if (await poker.handleCallback(ctx)) return;
     if (await mines.handleCallback(ctx)) return;
+    if (await baccarat.handleCallback(ctx)) return;
     if (await donate.handleCallback(ctx)) return;
   } catch (err) {
     console.error("[games] callback error:", (err as Error).message);
@@ -368,7 +404,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
 });
 
 bot.on("update", async (update: Update) => {
-  for (const controller of [blackjack, hilo, dice, poker, mines, donate]) {
+  for (const controller of [blackjack, hilo, dice, poker, mines, baccarat, donate]) {
     try {
       await controller.handleUpdate(update);
     } catch (err) {
@@ -394,7 +430,7 @@ async function bootstrap(): Promise<void> {
     });
     await bot.setMyDescription({
       description:
-        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo, Кубик, Видеопокер 1:1 с дилером и Mines, а ещё банк донатов с ежедневными процентами. Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
+        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo, Кубик, Видеопокер 1:1 с дилером, Mines и Бакара, а ещё банк донатов с ежедневными процентами. Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
     });
     await bot.setMyCommands({
       commands: [
@@ -404,6 +440,7 @@ async function bootstrap(): Promise<void> {
         { command: "dice", description: "Играть в кубик" },
         { command: "poker", description: "Играть в видеопокер" },
         { command: "mines", description: "Играть в Mines (сапёр)" },
+        { command: "baccarat", description: "Играть в бакару (Punto Banco)" },
         { command: "donate", description: "Банк донатов: доля, проценты, вывод" },
         { command: "pnl", description: "PnL и фактический RTP по играм" },
         { command: "rules", description: "Правила игр" },

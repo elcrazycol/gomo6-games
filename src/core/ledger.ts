@@ -46,6 +46,7 @@ const GAME_LABELS: Record<string, string> = {
   dice: "Кубик",
   poker: "Видеопокер",
   mines: "Mines",
+  baccarat: "Бакара",
 };
 
 function emptyBucket(): PnlBucket {
