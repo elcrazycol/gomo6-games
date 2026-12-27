@@ -168,23 +168,40 @@ describe("donate controller", () => {
       "dn:topup",
     );
 
-    // Top-up screen creates one direct payment per preset amount.
+    // Top-up screen only shows amount buttons; no payment requests are created yet.
     await t.controller.handleCallback(callback("dn:topup", "u1", "m-topup") as any);
-    expect(t.created).toHaveLength(4);
-    expect(t.created.map((p) => p.amount)).toEqual([10, 25, 50, 100]);
-    expect(t.created.every((p) => p.payload.kind === "donate")).toBe(true);
-    expect(t.created.every((p) => p.payload.userId === "u1")).toBe(true);
+    expect(t.created).toHaveLength(0);
+    expect(t.edits.at(-1)!.text).toContain("Выбери сумму");
     expect(t.edits.at(-1)!.text).toContain("Своя сумма: /donate 100");
     expect(t.edits.at(-1)!.text).not.toContain("<code>");
     const topupButtons = flatButtons(t.edits.at(-1)!.reply_markup);
-    expect(
-      topupButtons
-        .filter((b) => typeof b.drops_payment_id === "string")
-        .map((b) => b.drops_payment_id),
-    ).toEqual(t.created.map((_, i) => `pay-${[10, 25, 50, 100][i]}-${i + 1}`));
+    expect(topupButtons.map((b) => b.callback_data)).toEqual([
+      "dn:pay:10",
+      "dn:pay:25",
+      "dn:pay:50",
+      "dn:pay:100",
+      "dn:card",
+    ]);
+    expect(topupButtons.some((b) => typeof b.drops_payment_id === "string")).toBe(false);
 
-    // Paid update credits the user and edits the top-up message into the card.
-    await t.controller.handleUpdate(paidUpdate("pay-50", "u1", 50, "m-topup"));
+    // Choosing an amount creates exactly one pending invoice with a pay button.
+    await t.controller.handleCallback(callback("dn:pay:50", "u1", "m-topup") as any);
+    expect(t.created).toHaveLength(1);
+    expect(t.created[0]).toMatchObject({
+      chat_id: "chat",
+      amount: 50,
+      payload: { kind: "donate", userId: "u1", chatId: "chat", amount: 50, messageId: "m-topup" },
+    });
+    const paymentId = "pay-50-1";
+    const invoiceButtons = flatButtons(t.edits.at(-1)!.reply_markup);
+    expect(invoiceButtons[0]).toMatchObject({
+      text: "Оплатить 50 дропсов",
+      drops_payment_id: paymentId,
+    });
+    expect(invoiceButtons[1]).toMatchObject({ callback_data: "dn:topup" });
+
+    // Paid update credits the user and edits the invoice message into the card.
+    await t.controller.handleUpdate(paidUpdate(paymentId, "u1", 50, "m-topup"));
     expect(t.store.state.users.u1.deposited).toBe(50);
     expect(t.store.state.users.u1.shares).toBeCloseTo(50, 10);
     const card = t.edits.at(-1)!;
@@ -206,7 +223,7 @@ describe("donate controller", () => {
 
     // Duplicate delivery of the same payment must not double-credit.
     const editsBefore = t.edits.length;
-    await t.controller.handleUpdate(paidUpdate("pay-50", "u1", 50, "m-topup"));
+    await t.controller.handleUpdate(paidUpdate(paymentId, "u1", 50, "m-topup"));
     expect(t.store.state.users.u1.deposited).toBe(50);
     expect(t.store.state.users.u1.shares).toBeCloseTo(50, 10);
     expect(t.edits.length).toBe(editsBefore + 1);

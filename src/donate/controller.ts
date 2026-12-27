@@ -66,6 +66,7 @@ function chunkPairs<T>(items: T[]): T[][] {
 export class DonateController {
   private readonly state: DonateState;
   private readonly busyUsers = new Set<string>();
+  private readonly donatePayments = new Map<string, string>();
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -141,6 +142,9 @@ export class DonateController {
           await this.safeAnswer(ctx, "Открываю пополнение…");
           await this.showTopup(ctx, userId);
           break;
+        case "pay":
+          await this.showInvoiceForAmount(ctx, userId, mode);
+          break;
         case "wd":
           await this.withdrawCallback(ctx, userId, mode === "25" || mode === "50" ? mode : "all");
           break;
@@ -159,10 +163,19 @@ export class DonateController {
     if (!dp || typeof dp !== "object") return;
     const payload = dp.payload as Partial<DonatePaymentPayload> | undefined;
     if (!payload || typeof payload !== "object" || payload.kind !== "donate") return;
-    if (dp.status !== "paid") return;
-
     const paymentId = typeof dp.id === "string" ? dp.id : "";
-    const userId = typeof payload.userId === "string" ? payload.userId : "";
+    const payloadUserId = typeof payload.userId === "string" ? payload.userId : "";
+    if (dp.status !== "paid") {
+      if (paymentId && payloadUserId) {
+        this.payments.forget(payloadUserId, paymentId);
+        if (this.donatePayments.get(payloadUserId) === paymentId) {
+          this.donatePayments.delete(payloadUserId);
+        }
+      }
+      return;
+    }
+
+    const userId = payloadUserId;
     const chatId = typeof payload.chatId === "string" ? payload.chatId : "";
     const amount = Number(payload.amount);
     const messageId = typeof payload.messageId === "string" ? payload.messageId : undefined;
@@ -177,6 +190,8 @@ export class DonateController {
       return;
     }
 
+    this.payments.forget(userId, paymentId);
+    if (this.donatePayments.get(userId) === paymentId) this.donatePayments.delete(userId);
     const now = this.now();
     const snapshot = await this.exclusive(async () => {
       const botBalance = await this.fetchBalance();
@@ -302,59 +317,73 @@ export class DonateController {
   }
 
   private async showTopup(ctx: CallbackContext, userId: string): Promise<void> {
-    const messageId = ctx.callbackQuery.message?.message_id;
-    const nonce = randomBytes(4).toString("hex");
-    const buttons: InlineKeyboardButton[] = [];
-    // Create sequentially so PaymentRegistry enforces the backend pending cap
-    // (at most 5 pending requests per bot+user) even if the user has old ones.
-    for (const amount of this.config.donate.amounts) {
-      try {
-        const payment = await this.payments.create(userId, {
-          chat_id: ctx.chatId,
-          amount,
-          description: `Донат в банк Gomo6 — ${formatDrops(amount)}`,
-          payload: {
-            kind: "donate",
-            userId,
-            chatId: ctx.chatId,
-            amount,
-            messageId,
-          } satisfies DonatePaymentPayload,
-          idempotency_key: `donate:${userId}:${nonce}:${amount}`,
-          expires_in: this.config.paymentTtlSeconds,
-        });
-        buttons.push({ text: formatDrops(amount), drops_payment_id: payment.id });
-      } catch (err) {
-        console.error(
-          `[donate] create payment failed for amount ${amount}:`,
-          (err as Error).message,
-        );
-      }
-    }
+    void userId;
+    await this.editOrSend(
+      ctx.chatId,
+      ctx.callbackQuery.message?.message_id,
+      this.topupText(),
+      this.topupKeyboard(),
+    );
+  }
+
+  private topupKeyboard(): InlineKeyboardMarkup {
+    const buttons: InlineKeyboardButton[] = this.config.donate.amounts.map((amount) => ({
+      text: formatDrops(amount),
+      callback_data: `dn:pay:${amount}`,
+    }));
     const rows = chunkPairs(buttons);
     rows.push([{ text: "Назад", callback_data: "dn:card" }]);
-    const text = [
-      "<b>Пополнить банк</b>",
+    return { inline_keyboard: rows };
+  }
+
+  private topupText(notice?: string): string {
+    const lines: string[] = ["<b>Пополнить банк</b>"];
+    if (notice) lines.push("", notice);
+    lines.push(
       "",
-      "Выбери сумму — откроется подтверждение перевода в Gomo6.",
+      "Выбери сумму — откроется счёт на оплату в Gomo6.",
       "Донат сразу покупает долю в банке, а её цена растёт каждый день.",
       "",
       "Своя сумма: /donate 100",
-    ];
-    if (buttons.length === 0) {
-      text.push("", "⚠️ Не удалось создать счёт — попробуй ещё раз чуть позже.");
-    }
-    await this.editOrSend(ctx.chatId, messageId, text.join("\n"), { inline_keyboard: rows });
+    );
+    return lines.join("\n");
   }
 
-  private async sendInvoice(
-    chatId: string,
+  private invoiceText(amount: number): string {
+    return [
+      "<b>Донат в банк Gomo6</b>",
+      "",
+      `Сумма: <b>${formatDrops(amount)}</b>`,
+      "Нажми «Оплатить» и подтверди перевод в Gomo6 — после оплаты сумма станет твоей долей в банке.",
+    ].join("\n");
+  }
+
+  private invoiceKeyboard(amount: number, paymentId: string): InlineKeyboardMarkup {
+    return {
+      inline_keyboard: [
+        [{ text: `Оплатить ${formatDrops(amount)}`, drops_payment_id: paymentId }],
+        [{ text: "Назад", callback_data: "dn:topup" }],
+      ],
+    };
+  }
+
+  /**
+   * Creates a single pending payment per user, cancelling the previous donate
+   * invoice first. This keeps the backend's per-chat pending cap untouched
+   * even if the user taps the top-up screen repeatedly.
+   */
+  private async createDonatePayment(
     userId: string,
+    chatId: string,
     amount: number,
-    replyTo?: string,
-  ): Promise<void> {
+    messageId?: string,
+  ): Promise<{ id: string } | { error: string }> {
+    const previous = this.donatePayments.get(userId);
+    if (previous) {
+      this.donatePayments.delete(userId);
+      await this.payments.cancel(userId, previous);
+    }
     const nonce = randomBytes(4).toString("hex");
-    let paymentId: string;
     try {
       const payment = await this.payments.create(userId, {
         chat_id: chatId,
@@ -365,33 +394,75 @@ export class DonateController {
           userId,
           chatId,
           amount,
+          ...(messageId ? { messageId } : {}),
         } satisfies DonatePaymentPayload,
         idempotency_key: `donate:${userId}:${nonce}:${amount}`,
         expires_in: this.config.paymentTtlSeconds,
       });
-      paymentId = payment.id;
+      this.donatePayments.set(userId, payment.id);
+      return { id: payment.id };
     } catch (err) {
-      console.error("[donate] create payment failed:", (err as Error).message);
+      const raw = (err as Error).message ?? "";
+      console.error(`[donate] create payment failed for amount ${amount}:`, raw);
+      return {
+        error: /too many pending/i.test(raw)
+          ? "⚠️ Слишком много незавершённых счетов — подожди пару минут и попробуй снова."
+          : "Не удалось создать счёт на донат — попробуй ещё раз чуть позже.",
+      };
+    }
+  }
+
+  private async showInvoiceForAmount(
+    ctx: CallbackContext,
+    userId: string,
+    rawAmount: string | undefined,
+  ): Promise<void> {
+    const amount = /^\d+$/.test(rawAmount ?? "") ? Number(rawAmount) : NaN;
+    if (!Number.isFinite(amount) || !this.config.donate.amounts.includes(amount)) {
+      await this.safeAnswer(ctx, "Нет такой суммы");
+      return;
+    }
+    await this.safeAnswer(ctx, "Создаю счёт…");
+    const messageId = ctx.callbackQuery.message?.message_id;
+    const result = await this.createDonatePayment(userId, ctx.chatId, amount, messageId);
+    if ("error" in result) {
+      await this.editOrSend(
+        ctx.chatId,
+        messageId,
+        this.topupText(result.error),
+        this.topupKeyboard(),
+      );
+      return;
+    }
+    await this.editOrSend(
+      ctx.chatId,
+      messageId,
+      this.invoiceText(amount),
+      this.invoiceKeyboard(amount, result.id),
+    );
+  }
+
+  private async sendInvoice(
+    chatId: string,
+    userId: string,
+    amount: number,
+    replyTo?: string,
+  ): Promise<void> {
+    const result = await this.createDonatePayment(userId, chatId, amount);
+    if ("error" in result) {
       await this.bot.sendMessage({
         chat_id: chatId,
-        text: "Не удалось создать счёт на донат — попробуй ещё раз чуть позже.",
+        text: result.error,
         reply_to_message_id: replyTo,
       });
       return;
     }
     await this.bot.sendMessage({
       chat_id: chatId,
-      text: [
-        "<b>Донат в банк Gomo6</b>",
-        "",
-        `Сумма: <b>${formatDrops(amount)}</b>`,
-        "Нажми «Оплатить» и подтверди перевод в Gomo6 — после оплаты сумма станет твоей долей в банке.",
-      ].join("\n"),
+      text: this.invoiceText(amount),
       parse_mode: "HTML",
       reply_to_message_id: replyTo,
-      reply_markup: {
-        inline_keyboard: [[{ text: `Оплатить ${formatDrops(amount)}`, drops_payment_id: paymentId }]],
-      },
+      reply_markup: this.invoiceKeyboard(amount, result.id),
     });
   }
 
