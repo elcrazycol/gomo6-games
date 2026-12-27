@@ -192,6 +192,12 @@ describe("mines controller", () => {
       text: "Играть ещё",
       callback_data: `ms:again:${gameId}`,
     });
+    // After cashing out all mine positions are revealed too.
+    expect(doneKeyboard[0][0].text).toBe("✓");
+    expect(doneKeyboard[0][1].text).toBe("💣");
+    expect(doneKeyboard[0][2].text).toBe("💣");
+    expect(doneKeyboard[0][3].text).toBe("💣");
+    expect(doneKeyboard[0][4].text).toBe("?");
 
     // Play again keeps the chosen difficulty and prepares new stake payments.
     const createdBefore = t.created.length;

@@ -39,7 +39,7 @@ function drawTile(
   const y = GRID_Y + row * (TILE + GAP);
   const isMine = session.mineCells.includes(index);
   const order = openedOrder.get(index);
-  const mineRevealed = session.phase === "done" && session.result === "lose" && isMine;
+  const mineRevealed = session.phase === "done" && isMine;
 
   canvas.fillRoundedRect(x + 3, y + 4, TILE, TILE, 12, COLORS.shadow);
   if (order !== undefined) {

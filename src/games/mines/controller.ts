@@ -386,10 +386,8 @@ export class MinesController {
         const index = row * MINES_GRID_SIZE + col;
         let label = "?";
         if (session.opened.includes(index)) label = "✓";
-        else if (session.phase === "done" && session.result === "lose") {
-          if (session.mineCells.includes(index)) {
-            label = session.hitCell === index ? "💥" : "💣";
-          }
+        else if (session.phase === "done" && session.mineCells.includes(index)) {
+          label = session.hitCell === index ? "💥" : "💣";
         }
         buttons.push({ text: label, callback_data: `ms:open:${session.id}:${index}` });
       }
