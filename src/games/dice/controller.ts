@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Bot, CallbackContext, InlineKeyboardMarkup, InlineKeyboardButton, Update } from "@gomo6/bot";
 import type { GamesConfig } from "../../config";
+import type { PnlRecorder } from "../../core/ledger";
 import { PaymentRegistry, prepareStakePayments } from "../../core/payments";
 import { formatDrops } from "../../utils/drops";
 import { getDiceOdds, rollDice, settleDice, type DiceChoice } from "./engine";
@@ -31,6 +32,7 @@ export class DiceController {
     private readonly bot: Bot,
     private readonly config: GamesConfig,
     private readonly payments: PaymentRegistry,
+    private readonly ledger: PnlRecorder,
   ) {}
 
   async start(chatId: string, userId: string, replyTo?: string): Promise<DiceSession> {
@@ -106,6 +108,12 @@ export class DiceController {
     if (!dp || typeof dp !== "object") return;
     const payload = dp.payload as Partial<DicePaymentPayload> | undefined;
     if (!payload || typeof payload !== "object" || payload.game !== "dice") return;
+    if (dp.status === "paid") {
+      const paidStake = Number(payload.stake);
+      if (dp.id && Number.isFinite(paidStake) && paidStake > 0) {
+        this.ledger.recordStake("dice", paidStake, dp.id);
+      }
+    }
     const session = this.sessions.get(String(payload.gameId ?? ""));
     if (!session) return;
 
@@ -183,13 +191,15 @@ export class DiceController {
         : `Выпало ${settlement.sum} — мимо`,
     );
     if (settlement.payout > 0) {
+      const payoutKey = `dice:${session.id}:round:${session.round}:payout`;
       try {
         await this.bot.transferDrops({
           chat_id: session.chatId,
           amount: settlement.payout,
           description: `Кубик: выплата (ставка ${formatDrops(session.stake)})`,
-          idempotency_key: `dice:${session.id}:round:${session.round}:payout`,
+          idempotency_key: payoutKey,
         });
+        this.ledger.recordPayout("dice", settlement.payout, payoutKey);
       } catch (err) {
         session.notice = "payout_error";
         console.error("[dice] payout failed:", (err as Error).message);

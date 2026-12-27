@@ -22,6 +22,10 @@ const config: GamesConfig = {
     maxAmount: 1_000_000,
     storePath: "data/donate.test.json",
   },
+  ledger: {
+    storePath: "data/ledger.test.json",
+    adminIds: [],
+  },
 };
 
 class MemoryStore implements DonateStore {

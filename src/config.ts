@@ -11,6 +11,13 @@ export interface DonateConfig extends DonateMathConfig {
   storePath: string;
 }
 
+export interface LedgerConfig {
+  /** JSON file for persisting game PnL totals. */
+  storePath: string;
+  /** Optional user ids allowed to run `/pnl`; empty means everyone. */
+  adminIds: string[];
+}
+
 export interface GamesConfig {
   token: string;
   baseUrl: string;
@@ -19,6 +26,7 @@ export interface GamesConfig {
   /** Return-to-player factor for probability-based games (Hi-Lo). */
   rtp: number;
   donate: DonateConfig;
+  ledger: LedgerConfig;
 }
 
 /** Minimal .env loader (KEY=VALUE) — existing process.env variables win. */
@@ -123,6 +131,25 @@ function parseDonateConfig(env: NodeJS.ProcessEnv): DonateConfig {
   };
 }
 
+function parseAdminIds(raw: string | undefined): string[] {
+  if (!raw || !raw.trim()) return [];
+  return Array.from(
+    new Set(
+      raw
+        .split(/[,\s]+/)
+        .map((part) => part.trim())
+        .filter((part) => part.length > 0),
+    ),
+  );
+}
+
+function parseLedgerConfig(env: NodeJS.ProcessEnv): LedgerConfig {
+  return {
+    storePath: (env.LEDGER_STORE_PATH ?? "data/ledger.json").trim() || "data/ledger.json",
+    adminIds: parseAdminIds(env.PNL_ADMIN_IDS),
+  };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): GamesConfig {
   const token = (env.GOMO6_BOT_TOKEN ?? "").trim();
   if (!token) {
@@ -140,5 +167,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GamesConfig {
     paymentTtlSeconds: parseTtl(env.PAYMENT_TTL_SECONDS),
     rtp: parseRtp(env.GAME_RTP),
     donate: parseDonateConfig(env),
+    ledger: parseLedgerConfig(env),
   };
 }

@@ -20,6 +20,10 @@ const config: GamesConfig = {
     maxAmount: 1_000_000,
     storePath: "data/donate.test.json",
   },
+  ledger: {
+    storePath: "data/ledger.test.json",
+    adminIds: [],
+  },
 };
 
 describe("dice controller direct-payment flow", () => {
@@ -54,7 +58,8 @@ describe("dice controller direct-payment flow", () => {
       }),
     } as unknown as Bot;
 
-    const controller = new DiceController(bot, config, new PaymentRegistry(bot));
+    const ledger = { recordStake: vi.fn(), recordPayout: vi.fn() };
+    const controller = new DiceController(bot, config, new PaymentRegistry(bot), ledger);
     await controller.start("chat", "user");
 
     expect(created).toHaveLength(4);
@@ -74,6 +79,7 @@ describe("dice controller direct-payment flow", () => {
 
     // Other stake requests are cancelled once the player pays.
     expect(cancelled.sort()).toEqual(["pay-25", "pay-5", "pay-50"]);
+    expect(ledger.recordStake).toHaveBeenCalledWith("dice", 10, "pay-10");
     const pickButtons = (edits.at(-1)!.reply_markup.inline_keyboard as any[][]).flat();
     expect(pickButtons.map((b) => b.callback_data)).toEqual([
       `dc:low:${gameId}`,
@@ -101,6 +107,11 @@ describe("dice controller direct-payment flow", () => {
     expect(transfers).toHaveLength(1);
     expect(transfers[0]).toMatchObject({ chat_id: "chat", amount: 58 });
     expect(transfers[0].idempotency_key).toBe(`dice:${gameId}:round:1:payout`);
+    expect(ledger.recordPayout).toHaveBeenCalledWith(
+      "dice",
+      58,
+      `dice:${gameId}:round:1:payout`,
+    );
     const againButtons = (edits.at(-1)!.reply_markup.inline_keyboard as any[][]).flat();
     expect(againButtons[0]).toMatchObject({ callback_data: `dc:again:${gameId}` });
   });

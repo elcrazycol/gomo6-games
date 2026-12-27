@@ -1,5 +1,6 @@
 import { Bot, type CallbackContext, type InlineKeyboardMarkup, type MessageContext, type Update } from "@gomo6/bot";
 import { loadConfig, loadEnvFile, type GamesConfig } from "./config";
+import { JsonPnlStore, PnlLedger, formatPnlReport } from "./core/ledger";
 import { PaymentRegistry } from "./core/payments";
 import { DonateController } from "./donate/controller";
 import { JsonDonateStore } from "./donate/store";
@@ -27,10 +28,11 @@ const bot = new Bot({
 });
 
 const payments = new PaymentRegistry(bot);
-const blackjack = new BlackjackController(bot, config, payments);
-const hilo = new HiLoController(bot, config, payments);
-const dice = new DiceController(bot, config, payments);
-const poker = new PokerController(bot, config, payments);
+const ledger = new PnlLedger(new JsonPnlStore(config.ledger.storePath));
+const blackjack = new BlackjackController(bot, config, payments, ledger);
+const hilo = new HiLoController(bot, config, payments, ledger);
+const dice = new DiceController(bot, config, payments, ledger);
+const poker = new PokerController(bot, config, payments, ledger);
 const donate = new DonateController(
   bot,
   config,
@@ -57,6 +59,7 @@ const KNOWN_COMMANDS = new Set([
   "poker",
   "donate",
   "donat",
+  "pnl",
 ]);
 
 const menuKeyboard: InlineKeyboardMarkup = {
@@ -103,6 +106,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
       "/poker — начать видеопокер",
       "/donate — банк донатов: доля, проценты и вывод",
       "/donate 50 — пополнить банк на свою сумму",
+      "/pnl — PnL и фактический RTP по играм",
       "/games — меню игр",
       "/rules — правила игр",
       "/help — эта справка",
@@ -253,6 +257,20 @@ bot.command("poker", async (ctx: MessageContext) => {
   await startPoker(ctx.chatId, ctx.from.id, ctx.messageId);
 });
 
+bot.command("pnl", async (ctx: MessageContext) => {
+  const admins = config.ledger.adminIds;
+  if (admins.length > 0 && !admins.includes(ctx.from.id)) {
+    await ctx.reply("Команда доступна только администраторам.");
+    return;
+  }
+  await bot.sendMessage({
+    chat_id: ctx.chatId,
+    text: formatPnlReport(ledger.snapshot()),
+    parse_mode: "HTML",
+    reply_to_message_id: ctx.messageId,
+  });
+});
+
 for (const command of ["donate", "donat"]) {
   bot.command(command, async (ctx: MessageContext) => {
     try {
@@ -353,6 +371,7 @@ async function bootstrap(): Promise<void> {
         { command: "dice", description: "Играть в кубик" },
         { command: "poker", description: "Играть в видеопокер" },
         { command: "donate", description: "Банк донатов: доля, проценты, вывод" },
+        { command: "pnl", description: "PnL и фактический RTP по играм" },
         { command: "rules", description: "Правила игр" },
         { command: "help", description: "Справка по командам" },
       ],

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Bot, CallbackContext, InlineKeyboardMarkup, InlineKeyboardButton, Update } from "@gomo6/bot";
 import type { GamesConfig } from "../../config";
+import type { PnlRecorder } from "../../core/ledger";
 import { PaymentRegistry, prepareStakePayments } from "../../core/payments";
 import { createShoe, type Card } from "../deck";
 import { formatDrops } from "../../utils/drops";
@@ -32,6 +33,7 @@ export class HiLoController {
     private readonly bot: Bot,
     private readonly config: GamesConfig,
     private readonly payments: PaymentRegistry,
+    private readonly ledger: PnlRecorder,
   ) {}
 
   async start(chatId: string, userId: string, replyTo?: string): Promise<HiLoSession> {
@@ -112,6 +114,12 @@ export class HiLoController {
     if (!dp || typeof dp !== "object") return;
     const payload = dp.payload as Partial<HiLoPaymentPayload> | undefined;
     if (!payload || typeof payload !== "object" || payload.game !== "hilo") return;
+    if (dp.status === "paid") {
+      const paidStake = Number(payload.stake);
+      if (dp.id && Number.isFinite(paidStake) && paidStake > 0) {
+        this.ledger.recordStake("hilo", paidStake, dp.id);
+      }
+    }
     const session = this.sessions.get(String(payload.gameId ?? ""));
     if (!session) return;
 
@@ -268,13 +276,15 @@ export class HiLoController {
     session.payout = payout;
     session.phase = "done";
     if (payout > 0) {
+      const payoutKey = `hilo:${session.id}:round:${session.round}:payout`;
       try {
         await this.bot.transferDrops({
           chat_id: session.chatId,
           amount: payout,
           description: `hilo: выплата (ставка ${formatDrops(session.stake)})`,
-          idempotency_key: `hilo:${session.id}:round:${session.round}:payout`,
+          idempotency_key: payoutKey,
         });
+        this.ledger.recordPayout("hilo", payout, payoutKey);
       } catch (err) {
         session.notice = "payout_error";
         console.error("[hilo] payout failed:", (err as Error).message);

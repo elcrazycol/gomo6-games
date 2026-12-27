@@ -20,6 +20,10 @@ const config: GamesConfig = {
     maxAmount: 1_000_000,
     storePath: "data/donate.test.json",
   },
+  ledger: {
+    storePath: "data/ledger.test.json",
+    adminIds: [],
+  },
 };
 
 describe("poker controller direct-payment flow", () => {
@@ -50,7 +54,8 @@ describe("poker controller direct-payment flow", () => {
       }),
     } as unknown as Bot;
 
-    const controller = new PokerController(bot, config, new PaymentRegistry(bot));
+    const ledger = { recordStake: vi.fn(), recordPayout: vi.fn() };
+    const controller = new PokerController(bot, config, new PaymentRegistry(bot), ledger);
     await controller.start("chat", "user");
 
     expect(created).toHaveLength(4);
@@ -69,6 +74,7 @@ describe("poker controller direct-payment flow", () => {
     } as any);
 
     expect(cancelled.sort()).toEqual(["pay-25", "pay-5", "pay-50"]);
+    expect(ledger.recordStake).toHaveBeenCalledWith("poker", 10, "pay-10");
     const drawKeyboard = edits.at(-1)!.reply_markup.inline_keyboard as any[][];
     expect(drawKeyboard[0]).toHaveLength(5);
     expect(drawKeyboard[0].map((b) => b).every((b) => b.callback_data.startsWith(`pk:hold:${gameId}:`))).toBe(true);

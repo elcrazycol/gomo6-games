@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Bot, CallbackContext, InlineKeyboardMarkup, InlineKeyboardButton, Update } from "@gomo6/bot";
 import type { GamesConfig } from "../../config";
+import type { PnlRecorder } from "../../core/ledger";
 import { PaymentRegistry, prepareStakePayments } from "../../core/payments";
 import { createShoe, type Card } from "../deck";
 import { formatDrops } from "../../utils/drops";
@@ -46,6 +47,7 @@ export class PokerController {
     private readonly bot: Bot,
     private readonly config: GamesConfig,
     private readonly payments: PaymentRegistry,
+    private readonly ledger: PnlRecorder,
   ) {}
 
   async start(chatId: string, userId: string, replyTo?: string): Promise<PokerSession> {
@@ -126,6 +128,12 @@ export class PokerController {
     if (!dp || typeof dp !== "object") return;
     const payload = dp.payload as Partial<PokerPaymentPayload> | undefined;
     if (!payload || typeof payload !== "object" || payload.game !== "poker") return;
+    if (dp.status === "paid") {
+      const paidStake = Number(payload.stake);
+      if (dp.id && Number.isFinite(paidStake) && paidStake > 0) {
+        this.ledger.recordStake("poker", paidStake, dp.id);
+      }
+    }
     const session = this.sessions.get(String(payload.gameId ?? ""));
     if (!session) return;
 
@@ -223,13 +231,15 @@ export class PokerController {
     await this.safeAnswer(ctx, this.resultToast(settlement.result, settlement.playerHand.category, settlement.dealerHand.category, settlement.profit));
 
     if (settlement.payout > 0) {
+      const payoutKey = `poker:${session.id}:round:${session.round}:payout`;
       try {
         await this.bot.transferDrops({
           chat_id: session.chatId,
           amount: settlement.payout,
           description: `Видеопокер: выплата (ставка ${formatDrops(session.stake)})`,
-          idempotency_key: `poker:${session.id}:round:${session.round}:payout`,
+          idempotency_key: payoutKey,
         });
+        this.ledger.recordPayout("poker", settlement.payout, payoutKey);
       } catch (err) {
         session.notice = "payout_error";
         console.error("[poker] payout failed:", (err as Error).message);
