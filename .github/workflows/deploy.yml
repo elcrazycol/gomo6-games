@@ -21,12 +21,10 @@ jobs:
           VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq sshpass rsync
-          export SSHPASS="$VPS_PASSWORD"
-          RSYNC_SSH="sshpass -e ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-          rsync -az --delete -e "$RSYNC_SSH" dist/ "$VPS_USER@$VPS_HOST:/opt/gomo6-games/dist/"
-          rsync -az --delete -e "$RSYNC_SSH" src/ "$VPS_USER@$VPS_HOST:/opt/gomo6-games/src/"
-          rsync -az -e "$RSYNC_SSH" package.json package-lock.json README.md .env.example tsconfig.json tsconfig.build.json "$VPS_USER@$VPS_HOST:/opt/gomo6-games/"
+          sudo apt-get install -y -qq sshpass
+          tar -czf - dist src package.json package-lock.json README.md .env.example tsconfig.json tsconfig.build.json \
+            | sshpass -p "$VPS_PASSWORD" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$VPS_USER@$VPS_HOST" \
+              'set -euo pipefail; rm -rf /opt/gomo6-games/dist /opt/gomo6-games/src; tar -xzf - -C /opt/gomo6-games'
       - name: Install production deps and restart service
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
