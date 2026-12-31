@@ -88,6 +88,7 @@ const GAME_LABELS: Record<string, string> = {
   tower: "Башня",
   plinko: "Плинко",
   limbo: "Лимбо",
+  crash: "Краш",
 };
 
 export function gameLabel(game: string): string {

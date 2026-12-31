@@ -7,6 +7,7 @@ import { DonateController } from "./donate/controller";
 import { JsonDonateStore } from "./donate/store";
 import { BaccaratController } from "./games/baccarat/controller";
 import { BlackjackController } from "./games/blackjack/controller";
+import { CrashController } from "./games/crash/controller";
 import { DiceController } from "./games/dice/controller";
 import { HiLoController } from "./games/hilo/controller";
 import { LimboController } from "./games/limbo/controller";
@@ -45,6 +46,7 @@ const baccarat = new BaccaratController(bot, config, payments, ledger);
 const tower = new TowerController(bot, config, payments, ledger);
 const plinko = new PlinkoController(bot, config, payments, ledger);
 const limbo = new LimboController(bot, config, payments, ledger);
+const crash = new CrashController(bot, config, payments, ledger);
 const donate = new DonateController(
   bot,
   config,
@@ -76,6 +78,7 @@ const KNOWN_COMMANDS = new Set([
   "tower",
   "plinko",
   "limbo",
+  "crash",
   "donate",
   "donat",
   "profile",
@@ -92,6 +95,7 @@ const menuKeyboard: InlineKeyboardMarkup = {
     [{ text: "Башня", callback_data: "menu:tower" }],
     [{ text: "Плинко", callback_data: "menu:plinko" }],
     [{ text: "Лимбо", callback_data: "menu:limbo" }],
+    [{ text: "Краш", callback_data: "menu:crash" }],
     [{ text: "Бакара", callback_data: "menu:baccarat" }],
     [{ text: "Профиль", callback_data: "menu:profile" }],
   ],
@@ -148,6 +152,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
       "/tower — начать игру в Башню",
       "/plinko — начать игру в Плинко",
       "/limbo — начать игру в Лимбо",
+      "/crash — начать игру в Краш (ракета)",
       "/baccarat (или /bac) — начать бакару",
       "/profile — профиль и статистика по играм",
       "/donate — банк донатов: доля, проценты и вывод",
@@ -171,6 +176,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
         [{ text: "Башня", callback_data: "menu:tower" }],
         [{ text: "Плинко", callback_data: "menu:plinko" }],
         [{ text: "Лимбо", callback_data: "menu:limbo" }],
+        [{ text: "Краш", callback_data: "menu:crash" }],
         [{ text: "Бакара", callback_data: "menu:baccarat" }],
         [{ text: "Профиль", callback_data: "menu:profile" }],
       ],
@@ -226,6 +232,11 @@ async function sendRules(chatId: string, replyTo?: string): Promise<void> {
       "Выбери цель (×1.5, ×2, ×3, ×5, ×10, ×25, ×50, ×100) и ставку. Бот бросает случайный множитель.",
       "Если выпавший множитель не меньше цели — выплата floor(ставка × цель), иначе ставка сгорает.",
       "Шанс победы = RTP / цель: чем выше цель, тем реже заход и больше выплата.",
+      "",
+      "<b>Краш (Crash)</b>",
+      "После ставки ракета летит и множитель растёт в реальном времени. Успей нажать «Забрать» до взрыва.",
+      "Если успел — выплата floor(ставка × текущий множитель); если ракета взорвалась раньше — ставка сгорает.",
+      "Точка краша: P(краш ≥ m) = RTP / m, 2% что ракета взорвётся сразу на ×1.00; максимум ×250.",
       "",
       "<b>Бакара (Punto Banco)</b>",
       "Выбери ставку: Игрок, Банкир или Ничья, затем ставку из списка. Карты раздаются автоматически по правилам Punto Banco из 8 колод.",
@@ -386,6 +397,24 @@ async function startLimbo(
   }
 }
 
+async function startCrash(
+  chatId: string,
+  userId: string,
+  replyTo?: string,
+  existingMessageId?: string,
+): Promise<void> {
+  try {
+    await crash.start(chatId, userId, replyTo, existingMessageId);
+  } catch (err) {
+    console.error("[games] start crash failed:", (err as Error).message);
+    await bot.sendMessage({
+      chat_id: chatId,
+      text: "Не удалось открыть Краш — попробуй ещё раз.",
+      reply_to_message_id: replyTo,
+    });
+  }
+}
+
 async function startBaccarat(
   chatId: string,
   userId: string,
@@ -460,6 +489,10 @@ bot.command("limbo", async (ctx: MessageContext) => {
   await startLimbo(ctx.chatId, ctx.from.id, ctx.messageId);
 });
 
+bot.command("crash", async (ctx: MessageContext) => {
+  await startCrash(ctx.chatId, ctx.from.id, ctx.messageId);
+});
+
 for (const command of ["baccarat", "bac"]) {
   bot.command(command, async (ctx: MessageContext) => {
     await startBaccarat(ctx.chatId, ctx.from.id, ctx.messageId);
@@ -529,6 +562,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
     data === "menu:tower" ||
     data === "menu:plinko" ||
     data === "menu:limbo" ||
+    data === "menu:crash" ||
     data === "menu:baccarat" ||
     data === "menu:profile"
   ) {
@@ -554,6 +588,8 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
       await startPlinko(ctx.chatId, ctx.from.id, undefined, messageId);
     } else if (data === "menu:limbo") {
       await startLimbo(ctx.chatId, ctx.from.id, undefined, messageId);
+    } else if (data === "menu:crash") {
+      await startCrash(ctx.chatId, ctx.from.id, undefined, messageId);
     } else if (data === "menu:baccarat") {
       await startBaccarat(ctx.chatId, ctx.from.id, undefined, messageId);
     } else {
@@ -580,6 +616,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
     if (await tower.handleCallback(ctx)) return;
     if (await plinko.handleCallback(ctx)) return;
     if (await limbo.handleCallback(ctx)) return;
+    if (await crash.handleCallback(ctx)) return;
     if (await baccarat.handleCallback(ctx)) return;
     if (await donate.handleCallback(ctx)) return;
   } catch (err) {
@@ -593,7 +630,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
 });
 
 bot.on("update", async (update: Update) => {
-  for (const controller of [blackjack, hilo, dice, poker, mines, tower, plinko, limbo, baccarat, donate]) {
+  for (const controller of [blackjack, hilo, dice, poker, mines, tower, plinko, limbo, crash, baccarat, donate]) {
     try {
       await controller.handleUpdate(update);
     } catch (err) {
@@ -619,7 +656,7 @@ async function bootstrap(): Promise<void> {
     });
     await bot.setMyDescription({
       description:
-        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo, Кубик, Видеопокер 1:1 с дилером, Mines, Башня, Плинко, Лимбо и Бакара. Есть профиль со статистикой (/profile) и банк донатов с ежедневными процентами (/donate). Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
+        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo, Кубик, Видеопокер 1:1 с дилером, Mines, Башня, Плинко, Лимбо, Краш и Бакара. Есть профиль со статистикой (/profile) и банк донатов с ежедневными процентами (/donate). Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
     });
     await bot.setMyCommands({
       commands: [
@@ -632,6 +669,7 @@ async function bootstrap(): Promise<void> {
         { command: "tower", description: "Играть в Башню (Tower)" },
         { command: "plinko", description: "Играть в Плинко (Plinko)" },
         { command: "limbo", description: "Играть в Лимбо (Limbo)" },
+        { command: "crash", description: "Играть в Краш (Crash)" },
         { command: "baccarat", description: "Играть в бакару (Punto Banco)" },
         { command: "profile", description: "Профиль и статистика по играм" },
         { command: "donate", description: "Банк донатов: доля, проценты, вывод" },
