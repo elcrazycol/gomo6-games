@@ -85,20 +85,34 @@ const KNOWN_COMMANDS = new Set([
   "pnl",
 ]);
 
-const menuKeyboard: InlineKeyboardMarkup = {
-  inline_keyboard: [
-    [{ text: "Блэкджек (21)", callback_data: "menu:blackjack" }],
-    [{ text: "hilo", callback_data: "menu:hilo" }],
-    [{ text: "Кубик", callback_data: "menu:dice" }],
-    [{ text: "Видеопокер", callback_data: "menu:poker" }],
-    [{ text: "Mines", callback_data: "menu:mines" }],
-    [{ text: "Башня", callback_data: "menu:tower" }],
-    [{ text: "Плинко", callback_data: "menu:plinko" }],
-    [{ text: "Лимбо", callback_data: "menu:limbo" }],
-    [{ text: "Краш", callback_data: "menu:crash" }],
-    [{ text: "Бакара", callback_data: "menu:baccarat" }],
-    [{ text: "Профиль", callback_data: "menu:profile" }],
+// Gomo6/Telegram inline keyboards allow at most 10 rows, so the main menu
+// uses two buttons per row.
+const menuRows: InlineKeyboardMarkup["inline_keyboard"] = [
+  [
+    { text: "Блэкджек (21)", callback_data: "menu:blackjack" },
+    { text: "hilo", callback_data: "menu:hilo" },
   ],
+  [
+    { text: "Кубик", callback_data: "menu:dice" },
+    { text: "Видеопокер", callback_data: "menu:poker" },
+  ],
+  [
+    { text: "Mines", callback_data: "menu:mines" },
+    { text: "Башня", callback_data: "menu:tower" },
+  ],
+  [
+    { text: "Плинко", callback_data: "menu:plinko" },
+    { text: "Лимбо", callback_data: "menu:limbo" },
+  ],
+  [
+    { text: "Краш", callback_data: "menu:crash" },
+    { text: "Бакара", callback_data: "menu:baccarat" },
+  ],
+  [{ text: "Профиль", callback_data: "menu:profile" }],
+];
+
+const menuKeyboard: InlineKeyboardMarkup = {
+  inline_keyboard: menuRows,
 };
 
 let menuBanner: Buffer | null = null;
@@ -167,19 +181,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
     parse_mode: "HTML",
     reply_to_message_id: replyTo,
     reply_markup: {
-      inline_keyboard: [
-        [{ text: "Играть в 21", callback_data: "menu:blackjack" }],
-        [{ text: "hilo", callback_data: "menu:hilo" }],
-        [{ text: "Кубик", callback_data: "menu:dice" }],
-        [{ text: "Видеопокер", callback_data: "menu:poker" }],
-        [{ text: "Mines", callback_data: "menu:mines" }],
-        [{ text: "Башня", callback_data: "menu:tower" }],
-        [{ text: "Плинко", callback_data: "menu:plinko" }],
-        [{ text: "Лимбо", callback_data: "menu:limbo" }],
-        [{ text: "Краш", callback_data: "menu:crash" }],
-        [{ text: "Бакара", callback_data: "menu:baccarat" }],
-        [{ text: "Профиль", callback_data: "menu:profile" }],
-      ],
+      inline_keyboard: menuRows,
     },
   });
 }
