@@ -137,13 +137,13 @@ export class PokerController {
     if (!dp || typeof dp !== "object") return;
     const payload = dp.payload as Partial<PokerPaymentPayload> | undefined;
     if (!payload || typeof payload !== "object" || payload.game !== "poker") return;
+    const session = this.sessions.get(String(payload.gameId ?? ""));
     if (dp.status === "paid") {
       const paidStake = Number(payload.stake);
       if (dp.id && Number.isFinite(paidStake) && paidStake > 0) {
-        this.ledger.recordStake("poker", paidStake, dp.id);
+        this.ledger.recordStake("poker", paidStake, dp.id, session?.userId);
       }
     }
-    const session = this.sessions.get(String(payload.gameId ?? ""));
     if (!session) return;
 
     if (dp.status === "paid") {
@@ -248,7 +248,7 @@ export class PokerController {
           description: `Видеопокер: выплата (ставка ${formatDrops(session.stake)})`,
           idempotency_key: payoutKey,
         });
-        this.ledger.recordPayout("poker", settlement.payout, payoutKey);
+        this.ledger.recordPayout("poker", settlement.payout, payoutKey, session.userId);
       } catch (err) {
         session.notice = "payout_error";
         console.error("[poker] payout failed:", (err as Error).message);

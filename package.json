@@ -15,10 +15,13 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@gomo6/bot": "^0.3.0"
+    "@gomo6/bot": "^0.3.0",
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

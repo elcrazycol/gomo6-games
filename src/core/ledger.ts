@@ -9,6 +9,11 @@ export interface PnlBucket {
   payoutVolume: number;
 }
 
+export interface UserLedgerStats {
+  /** Per-game totals attributed to this player. */
+  games: Record<string, PnlBucket>;
+}
+
 export interface PnlLedgerState {
   version: 1;
   /** All-time totals per game key. */
@@ -19,6 +24,8 @@ export interface PnlLedgerState {
   processedStakes: string[];
   /** Payout idempotency keys already counted (dedupe retries). */
   processedPayouts: string[];
+  /** Per-player game breakdown for the profile card. */
+  users: Record<string, UserLedgerStats>;
 }
 
 export interface PnlSnapshot {
@@ -28,9 +35,40 @@ export interface PnlSnapshot {
   todayKey: string;
 }
 
+export interface UserProfileGame {
+  game: string;
+  label: string;
+  bucket: PnlBucket;
+  /** Number of paid rounds (stakes) in this game. */
+  games: number;
+  stakeVolume: number;
+  payoutVolume: number;
+  net: number;
+  rtp: number | null;
+  /** Share of the player's total games (0..1). */
+  share: number;
+}
+
+export interface UserProfileSnapshot {
+  userId: string;
+  totalGames: number;
+  totalStakeVolume: number;
+  totalPayoutVolume: number;
+  net: number;
+  rtp: number | null;
+  avgStake: number;
+  /** Games sorted by games played desc, then stake volume desc. */
+  games: UserProfileGame[];
+}
+
 export interface PnlRecorder {
-  recordStake(game: string, amount: number, paymentId: string): boolean;
-  recordPayout(game: string, amount: number, idempotencyKey: string): boolean;
+  recordStake(game: string, amount: number, paymentId: string, userId?: string): boolean;
+  recordPayout(
+    game: string,
+    amount: number,
+    idempotencyKey: string,
+    userId?: string,
+  ): boolean;
 }
 
 export interface PnlStore {
@@ -47,7 +85,14 @@ const GAME_LABELS: Record<string, string> = {
   poker: "Видеопокер",
   mines: "Mines",
   baccarat: "Бакара",
+  tower: "Башня",
+  plinko: "Плинко",
+  limbo: "Лимбо",
 };
+
+export function gameLabel(game: string): string {
+  return GAME_LABELS[game] ?? game;
+}
 
 function emptyBucket(): PnlBucket {
   return { stakeCount: 0, stakeVolume: 0, payoutCount: 0, payoutVolume: 0 };
@@ -68,6 +113,7 @@ export function createLedgerState(): PnlLedgerState {
     days: {},
     processedStakes: [],
     processedPayouts: [],
+    users: {},
   };
 }
 
@@ -86,12 +132,22 @@ function trimDedupe(list: string[]): void {
   if (list.length > MAX_DEDUPE) list.splice(0, list.length - MAX_DEDUPE);
 }
 
+function userGameBucket(
+  state: PnlLedgerState,
+  userId: string,
+  game: string,
+): PnlBucket {
+  const user = state.users[userId] ?? (state.users[userId] = { games: {} });
+  return user.games[game] ?? (user.games[game] = emptyBucket());
+}
+
 export function recordStakeInState(
   state: PnlLedgerState,
   game: string,
   amount: number,
   paymentId: string,
   nowMs: number,
+  userId?: string,
 ): boolean {
   if (!game || !paymentId || !Number.isFinite(amount) || amount <= 0) return false;
   if (state.processedStakes.includes(paymentId)) return false;
@@ -107,6 +163,12 @@ export function recordStakeInState(
   const dayBucket = day[game] ?? (day[game] = emptyBucket());
   dayBucket.stakeCount += 1;
   dayBucket.stakeVolume += amount;
+
+  if (userId && userId.trim()) {
+    const userBucket = userGameBucket(state, userId, game);
+    userBucket.stakeCount += 1;
+    userBucket.stakeVolume += amount;
+  }
   return true;
 }
 
@@ -116,6 +178,7 @@ export function recordPayoutInState(
   amount: number,
   idempotencyKey: string,
   nowMs: number,
+  userId?: string,
 ): boolean {
   if (!game || !idempotencyKey || !Number.isFinite(amount) || amount <= 0) return false;
   if (state.processedPayouts.includes(idempotencyKey)) return false;
@@ -131,6 +194,12 @@ export function recordPayoutInState(
   const dayBucket = day[game] ?? (day[game] = emptyBucket());
   dayBucket.payoutCount += 1;
   dayBucket.payoutVolume += amount;
+
+  if (userId && userId.trim()) {
+    const userBucket = userGameBucket(state, userId, game);
+    userBucket.payoutCount += 1;
+    userBucket.payoutVolume += amount;
+  }
   return true;
 }
 
@@ -165,6 +234,17 @@ function normalizeBucketMap(raw: unknown): Record<string, PnlBucket> {
   return result;
 }
 
+function normalizeUsers(raw: unknown): Record<string, UserLedgerStats> {
+  const result: Record<string, UserLedgerStats> = {};
+  if (!raw || typeof raw !== "object") return result;
+  for (const [userId, rawUser] of Object.entries(raw as Record<string, unknown>)) {
+    if (!userId || !rawUser || typeof rawUser !== "object") continue;
+    const games = normalizeBucketMap((rawUser as Record<string, unknown>).games);
+    result[userId] = { games };
+  }
+  return result;
+}
+
 function normalizeLedgerState(raw: unknown): PnlLedgerState {
   if (!raw || typeof raw !== "object") return createLedgerState();
   const value = raw as Record<string, unknown>;
@@ -182,6 +262,7 @@ function normalizeLedgerState(raw: unknown): PnlLedgerState {
     days,
     processedStakes: stringList(value.processedStakes),
     processedPayouts: stringList(value.processedPayouts),
+    users: normalizeUsers(value.users),
   };
 }
 
@@ -220,16 +301,33 @@ export class PnlLedger implements PnlRecorder {
     this.state = store.load();
   }
 
-  recordStake(game: string, amount: number, paymentId: string): boolean {
-    const recorded = recordStakeInState(this.state, game, amount, paymentId, this.now());
+  recordStake(game: string, amount: number, paymentId: string, userId?: string): boolean {
+    const recorded = recordStakeInState(this.state, game, amount, paymentId, this.now(), userId);
     if (recorded) this.store.save(this.state);
     return recorded;
   }
 
-  recordPayout(game: string, amount: number, idempotencyKey: string): boolean {
-    const recorded = recordPayoutInState(this.state, game, amount, idempotencyKey, this.now());
+  recordPayout(
+    game: string,
+    amount: number,
+    idempotencyKey: string,
+    userId?: string,
+  ): boolean {
+    const recorded = recordPayoutInState(
+      this.state,
+      game,
+      amount,
+      idempotencyKey,
+      this.now(),
+      userId,
+    );
     if (recorded) this.store.save(this.state);
     return recorded;
+  }
+
+  /** Per-player game breakdown for the `/profile` card. */
+  userProfile(userId: string): UserProfileSnapshot {
+    return userProfileFromState(this.state, userId);
   }
 
   snapshot(nowMs: number = this.now()): PnlSnapshot {
@@ -249,6 +347,53 @@ export class PnlLedger implements PnlRecorder {
       todayKey,
     };
   }
+}
+
+export function userProfileFromState(
+  state: PnlLedgerState,
+  userId: string,
+): UserProfileSnapshot {
+  const rawGames = state.users[userId]?.games ?? {};
+  const totalGames = Object.values(rawGames).reduce((sum, bucket) => sum + bucket.stakeCount, 0);
+  const totalStakeVolume = Object.values(rawGames).reduce(
+    (sum, bucket) => sum + bucket.stakeVolume,
+    0,
+  );
+  const totalPayoutVolume = Object.values(rawGames).reduce(
+    (sum, bucket) => sum + bucket.payoutVolume,
+    0,
+  );
+  const games: UserProfileGame[] = Object.entries(rawGames)
+    .map(([game, bucket]) => {
+      const net = bucket.stakeVolume - bucket.payoutVolume;
+      return {
+        game,
+        label: gameLabel(game),
+        bucket: copyBucket(bucket),
+        games: bucket.stakeCount,
+        stakeVolume: bucket.stakeVolume,
+        payoutVolume: bucket.payoutVolume,
+        net,
+        rtp: computeRtp(bucket),
+        share: totalGames > 0 ? bucket.stakeCount / totalGames : 0,
+      };
+    })
+    .filter((entry) => entry.games > 0 || entry.stakeVolume > 0 || entry.payoutVolume > 0)
+    .sort((a, b) => {
+      if (b.games !== a.games) return b.games - a.games;
+      if (b.stakeVolume !== a.stakeVolume) return b.stakeVolume - a.stakeVolume;
+      return a.game.localeCompare(b.game);
+    });
+  return {
+    userId,
+    totalGames,
+    totalStakeVolume,
+    totalPayoutVolume,
+    net: totalStakeVolume - totalPayoutVolume,
+    rtp: totalStakeVolume > 0 ? totalPayoutVolume / totalStakeVolume : null,
+    avgStake: totalGames > 0 ? totalStakeVolume / totalGames : 0,
+    games,
+  };
 }
 
 function formatProfit(bucket: PnlBucket): string {

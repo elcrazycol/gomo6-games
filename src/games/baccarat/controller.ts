@@ -143,13 +143,13 @@ export class BaccaratController {
     if (!dp || typeof dp !== "object") return;
     const payload = dp.payload as Partial<BaccaratPaymentPayload> | undefined;
     if (!payload || typeof payload !== "object" || payload.game !== "baccarat") return;
+    const session = this.sessions.get(String(payload.gameId ?? ""));
     if (dp.status === "paid") {
       const paidStake = Number(payload.stake);
       if (dp.id && Number.isFinite(paidStake) && paidStake > 0) {
-        this.ledger.recordStake("baccarat", paidStake, dp.id);
+        this.ledger.recordStake("baccarat", paidStake, dp.id, session?.userId);
       }
     }
-    const session = this.sessions.get(String(payload.gameId ?? ""));
     if (!session) return;
 
     if (dp.status === "paid") {
@@ -281,7 +281,7 @@ export class BaccaratController {
           description: `Бакара: выплата (ставка ${formatDrops(stake)}, ${BET_LABELS[session.bet]})`,
           idempotency_key: payoutKey,
         });
-        this.ledger.recordPayout("baccarat", settlement.payout, payoutKey);
+        this.ledger.recordPayout("baccarat", settlement.payout, payoutKey, session.userId);
       } catch (err) {
         session.notice = "payout_error";
         console.error("[baccarat] payout failed:", (err as Error).message);

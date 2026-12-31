@@ -123,13 +123,13 @@ export class HiLoController {
     if (!dp || typeof dp !== "object") return;
     const payload = dp.payload as Partial<HiLoPaymentPayload> | undefined;
     if (!payload || typeof payload !== "object" || payload.game !== "hilo") return;
+    const session = this.sessions.get(String(payload.gameId ?? ""));
     if (dp.status === "paid") {
       const paidStake = Number(payload.stake);
       if (dp.id && Number.isFinite(paidStake) && paidStake > 0) {
-        this.ledger.recordStake("hilo", paidStake, dp.id);
+        this.ledger.recordStake("hilo", paidStake, dp.id, session?.userId);
       }
     }
-    const session = this.sessions.get(String(payload.gameId ?? ""));
     if (!session) return;
 
     if (dp.status === "paid") {
@@ -293,7 +293,7 @@ export class HiLoController {
           description: `hilo: выплата (ставка ${formatDrops(session.stake)})`,
           idempotency_key: payoutKey,
         });
-        this.ledger.recordPayout("hilo", payout, payoutKey);
+        this.ledger.recordPayout("hilo", payout, payoutKey, session.userId);
       } catch (err) {
         session.notice = "payout_error";
         console.error("[hilo] payout failed:", (err as Error).message);

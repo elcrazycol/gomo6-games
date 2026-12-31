@@ -1,0 +1,31 @@
+name: VPS Debug
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass
+          sshpass -p "$VPS_PASSWORD" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
+          set -x
+          uname -a
+          pwd
+          ls -la /root
+          ls -la /opt /var/www /srv /home 2>/dev/null || true
+          ps aux | grep -E "node|pm2|gomo6|games" | grep -v grep || true
+          which node npm pm2 nvm || true
+          node -v 2>/dev/null || true
+          npm -v 2>/dev/null || true
+          pm2 list 2>/dev/null || true
+          systemctl list-units --type=service --state=running | grep -Ei "node|games|gomo6|bot" || true
+          find / -maxdepth 4 -type d -name "*gomo6*games*" 2>/dev/null | head -20
+          REMOTE

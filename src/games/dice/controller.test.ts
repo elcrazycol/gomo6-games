@@ -83,7 +83,7 @@ describe("dice controller direct-payment flow", () => {
 
     // Other stake requests are cancelled once the player pays.
     expect(cancelled.sort()).toEqual(["pay-25", "pay-5", "pay-50"]);
-    expect(ledger.recordStake).toHaveBeenCalledWith("dice", 10, "pay-10");
+    expect(ledger.recordStake).toHaveBeenCalledWith("dice", 10, "pay-10", "user");
     const pickButtons = (edits.at(-1)!.reply_markup.inline_keyboard as any[][]).flat();
     expect(pickButtons.map((b) => b.callback_data)).toEqual([
       `dc:low:${gameId}`,
@@ -115,6 +115,7 @@ describe("dice controller direct-payment flow", () => {
       "dice",
       58,
       `dice:${gameId}:round:1:payout`,
+      "user",
     );
     const againButtons = (edits.at(-1)!.reply_markup.inline_keyboard as any[][]).flat();
     expect(againButtons[0]).toMatchObject({ callback_data: `dc:again:${gameId}` });

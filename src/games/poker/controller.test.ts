@@ -78,7 +78,7 @@ describe("poker controller direct-payment flow", () => {
     } as any);
 
     expect(cancelled.sort()).toEqual(["pay-25", "pay-5", "pay-50"]);
-    expect(ledger.recordStake).toHaveBeenCalledWith("poker", 10, "pay-10");
+    expect(ledger.recordStake).toHaveBeenCalledWith("poker", 10, "pay-10", "user");
     const drawKeyboard = edits.at(-1)!.reply_markup.inline_keyboard as any[][];
     expect(drawKeyboard[0]).toHaveLength(5);
     expect(drawKeyboard[0].map((b) => b).every((b) => b.callback_data.startsWith(`pk:hold:${gameId}:`))).toBe(true);

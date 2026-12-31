@@ -143,7 +143,7 @@ describe("mines controller", () => {
     // Remaining pending stake requests are cancelled; the paid one is not.
     expect(t.cancelled).not.toContain(paymentId);
     expect(t.cancelled).toHaveLength(3);
-    expect(t.ledger.recordStake).toHaveBeenCalledWith("mines", 10, paymentId);
+    expect(t.ledger.recordStake).toHaveBeenCalledWith("mines", 10, paymentId, "user");
 
     const session = sessionOf(t.controller, gameId);
     expect(session.phase).toBe("player");
@@ -184,6 +184,7 @@ describe("mines controller", () => {
       "mines",
       11,
       `mines:${gameId}:round:1:payout`,
+      "user",
     );
     expect(session.phase).toBe("done");
     expect(session.result).toBe("cashout");
@@ -273,6 +274,7 @@ describe("mines controller", () => {
       "mines",
       245,
       `mines:${gameId}:round:1:payout`,
+      "user",
     );
     expect(session.phase).toBe("done");
     expect(session.result).toBe("cashout");

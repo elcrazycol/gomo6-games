@@ -9,8 +9,12 @@ import { BaccaratController } from "./games/baccarat/controller";
 import { BlackjackController } from "./games/blackjack/controller";
 import { DiceController } from "./games/dice/controller";
 import { HiLoController } from "./games/hilo/controller";
+import { LimboController } from "./games/limbo/controller";
 import { MinesController } from "./games/mines/controller";
+import { PlinkoController } from "./games/plinko/controller";
 import { PokerController } from "./games/poker/controller";
+import { TowerController } from "./games/tower/controller";
+import { ProfileController } from "./profile/controller";
 
 loadEnvFile();
 
@@ -38,12 +42,16 @@ const dice = new DiceController(bot, config, payments, ledger);
 const poker = new PokerController(bot, config, payments, ledger);
 const mines = new MinesController(bot, config, payments, ledger);
 const baccarat = new BaccaratController(bot, config, payments, ledger);
+const tower = new TowerController(bot, config, payments, ledger);
+const plinko = new PlinkoController(bot, config, payments, ledger);
+const limbo = new LimboController(bot, config, payments, ledger);
 const donate = new DonateController(
   bot,
   config,
   payments,
   new JsonDonateStore(config.donate.storePath),
 );
+const profile = new ProfileController(bot, config, ledger);
 
 bot.on("error", (err) => {
   console.error("[games] error:", (err as Error).message);
@@ -65,8 +73,12 @@ const KNOWN_COMMANDS = new Set([
   "mines",
   "baccarat",
   "bac",
+  "tower",
+  "plinko",
+  "limbo",
   "donate",
   "donat",
+  "profile",
   "pnl",
 ]);
 
@@ -77,8 +89,11 @@ const menuKeyboard: InlineKeyboardMarkup = {
     [{ text: "Кубик", callback_data: "menu:dice" }],
     [{ text: "Видеопокер", callback_data: "menu:poker" }],
     [{ text: "Mines", callback_data: "menu:mines" }],
+    [{ text: "Башня", callback_data: "menu:tower" }],
+    [{ text: "Плинко", callback_data: "menu:plinko" }],
+    [{ text: "Лимбо", callback_data: "menu:limbo" }],
     [{ text: "Бакара", callback_data: "menu:baccarat" }],
-    [{ text: "Донат в банк", callback_data: "menu:donate" }],
+    [{ text: "Профиль", callback_data: "menu:profile" }],
   ],
 };
 
@@ -130,7 +145,11 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
       "/dice — начать игру в кубик",
       "/poker — начать видеопокер",
       "/mines — начать Mines (сапёр)",
+      "/tower — начать игру в Башню",
+      "/plinko — начать игру в Плинко",
+      "/limbo — начать игру в Лимбо",
       "/baccarat (или /bac) — начать бакару",
+      "/profile — профиль и статистика по играм",
       "/donate — банк донатов: доля, проценты и вывод",
       "/donate 50 — пополнить банк на свою сумму",
       "/pnl — PnL и фактический RTP по играм",
@@ -149,8 +168,11 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
         [{ text: "Кубик", callback_data: "menu:dice" }],
         [{ text: "Видеопокер", callback_data: "menu:poker" }],
         [{ text: "Mines", callback_data: "menu:mines" }],
+        [{ text: "Башня", callback_data: "menu:tower" }],
+        [{ text: "Плинко", callback_data: "menu:plinko" }],
+        [{ text: "Лимбо", callback_data: "menu:limbo" }],
         [{ text: "Бакара", callback_data: "menu:baccarat" }],
-        [{ text: "Донат в банк", callback_data: "menu:donate" }],
+        [{ text: "Профиль", callback_data: "menu:profile" }],
       ],
     },
   });
@@ -188,6 +210,22 @@ async function sendRules(chatId: string, replyTo?: string): Promise<void> {
       "На поле 5×5 спрятаны мины (3, 5 или 7 — выбираешь до ставки). Открывай клетки: каждая безопасная повышает множитель.",
       "В любой момент можно нажать «Забрать» и получить ставку × текущий множитель. Мина сжигает ставку.",
       "Множитель считается от реальных шансов: RTP / вероятность открыть все клетки подряд, максимум ×250.",
+      "",
+      "<b>Башня (Tower)</b>",
+      "На каждом этаже несколько дверей, часть из них с ловушкой. Выбери дверь: безопасная поднимает тебя выше и увеличивает множитель.",
+      "В любой момент можно нажать «Забрать» и получить ставку × текущий множитель. Ловушка сжигает ставку.",
+      "Сложность: Легко — 3 двери, 1 ловушка, 8 этажей; Средне — 2 двери, 1 ловушка, 7 этажей; Хард — 3 двери, 2 ловушки, 5 этажей.",
+      "Множитель считается от реальных шансов: RTP / вероятность пройти этажи подряд, максимум ×250.",
+      "",
+      "<b>Плинко (Plinko)</b>",
+      "Шарик падает сверху по сетке колышков и попадает в одну из 13 корзин с множителем.",
+      "До ставки выбираешь риск: Низкий (частые мелкие множители), Средний или Высокий (редкие крупные, до ×172).",
+      "Вероятности корзин — биномиальное распределение 12 шагов, таблицы множителей настроены на ~98% RTP, выплата floor(ставка × множитель).",
+      "",
+      "<b>Лимбо (Limbo)</b>",
+      "Выбери цель (×1.5, ×2, ×3, ×5, ×10, ×25, ×50, ×100) и ставку. Бот бросает случайный множитель.",
+      "Если выпавший множитель не меньше цели — выплата floor(ставка × цель), иначе ставка сгорает.",
+      "Шанс победы = RTP / цель: чем выше цель, тем реже заход и больше выплата.",
       "",
       "<b>Бакара (Punto Banco)</b>",
       "Выбери ставку: Игрок, Банкир или Ничья, затем ставку из списка. Карты раздаются автоматически по правилам Punto Banco из 8 колод.",
@@ -294,6 +332,60 @@ async function startMines(
   }
 }
 
+async function startTower(
+  chatId: string,
+  userId: string,
+  replyTo?: string,
+  existingMessageId?: string,
+): Promise<void> {
+  try {
+    await tower.start(chatId, userId, replyTo, existingMessageId);
+  } catch (err) {
+    console.error("[games] start tower failed:", (err as Error).message);
+    await bot.sendMessage({
+      chat_id: chatId,
+      text: "Не удалось открыть башню — попробуй ещё раз.",
+      reply_to_message_id: replyTo,
+    });
+  }
+}
+
+async function startPlinko(
+  chatId: string,
+  userId: string,
+  replyTo?: string,
+  existingMessageId?: string,
+): Promise<void> {
+  try {
+    await plinko.start(chatId, userId, replyTo, existingMessageId);
+  } catch (err) {
+    console.error("[games] start plinko failed:", (err as Error).message);
+    await bot.sendMessage({
+      chat_id: chatId,
+      text: "Не удалось открыть Плинко — попробуй ещё раз.",
+      reply_to_message_id: replyTo,
+    });
+  }
+}
+
+async function startLimbo(
+  chatId: string,
+  userId: string,
+  replyTo?: string,
+  existingMessageId?: string,
+): Promise<void> {
+  try {
+    await limbo.start(chatId, userId, replyTo, existingMessageId);
+  } catch (err) {
+    console.error("[games] start limbo failed:", (err as Error).message);
+    await bot.sendMessage({
+      chat_id: chatId,
+      text: "Не удалось открыть Лимбо — попробуй ещё раз.",
+      reply_to_message_id: replyTo,
+    });
+  }
+}
+
 async function startBaccarat(
   chatId: string,
   userId: string,
@@ -356,11 +448,36 @@ bot.command("mines", async (ctx: MessageContext) => {
   await startMines(ctx.chatId, ctx.from.id, ctx.messageId);
 });
 
+bot.command("tower", async (ctx: MessageContext) => {
+  await startTower(ctx.chatId, ctx.from.id, ctx.messageId);
+});
+
+bot.command("plinko", async (ctx: MessageContext) => {
+  await startPlinko(ctx.chatId, ctx.from.id, ctx.messageId);
+});
+
+bot.command("limbo", async (ctx: MessageContext) => {
+  await startLimbo(ctx.chatId, ctx.from.id, ctx.messageId);
+});
+
 for (const command of ["baccarat", "bac"]) {
   bot.command(command, async (ctx: MessageContext) => {
     await startBaccarat(ctx.chatId, ctx.from.id, ctx.messageId);
   });
 }
+
+bot.command("profile", async (ctx: MessageContext) => {
+  try {
+    await profile.handleCommand(ctx);
+  } catch (err) {
+    console.error("[games] profile failed:", (err as Error).message);
+    await bot.sendMessage({
+      chat_id: ctx.chatId,
+      text: "Не удалось открыть профиль — попробуй ещё раз.",
+      reply_to_message_id: ctx.messageId,
+    });
+  }
+});
 
 bot.command("pnl", async (ctx: MessageContext) => {
   const admins = config.ledger.adminIds;
@@ -409,8 +526,11 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
     data === "menu:dice" ||
     data === "menu:poker" ||
     data === "menu:mines" ||
+    data === "menu:tower" ||
+    data === "menu:plinko" ||
+    data === "menu:limbo" ||
     data === "menu:baccarat" ||
-    data === "menu:donate"
+    data === "menu:profile"
   ) {
     try {
       await ctx.answer();
@@ -428,13 +548,25 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
       await startPoker(ctx.chatId, ctx.from.id, undefined, messageId);
     } else if (data === "menu:mines") {
       await startMines(ctx.chatId, ctx.from.id, undefined, messageId);
+    } else if (data === "menu:tower") {
+      await startTower(ctx.chatId, ctx.from.id, undefined, messageId);
+    } else if (data === "menu:plinko") {
+      await startPlinko(ctx.chatId, ctx.from.id, undefined, messageId);
+    } else if (data === "menu:limbo") {
+      await startLimbo(ctx.chatId, ctx.from.id, undefined, messageId);
     } else if (data === "menu:baccarat") {
       await startBaccarat(ctx.chatId, ctx.from.id, undefined, messageId);
     } else {
       try {
-        await donate.open(ctx.chatId, ctx.from.id, messageId);
+        await profile.open(
+          ctx.chatId,
+          ctx.from.id,
+          undefined,
+          messageId,
+          { username: ctx.from.username, firstName: ctx.from.first_name },
+        );
       } catch (err) {
-        console.error("[games] open donate failed:", (err as Error).message);
+        console.error("[games] open profile failed:", (err as Error).message);
       }
     }
     return;
@@ -445,6 +577,9 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
     if (await dice.handleCallback(ctx)) return;
     if (await poker.handleCallback(ctx)) return;
     if (await mines.handleCallback(ctx)) return;
+    if (await tower.handleCallback(ctx)) return;
+    if (await plinko.handleCallback(ctx)) return;
+    if (await limbo.handleCallback(ctx)) return;
     if (await baccarat.handleCallback(ctx)) return;
     if (await donate.handleCallback(ctx)) return;
   } catch (err) {
@@ -458,7 +593,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
 });
 
 bot.on("update", async (update: Update) => {
-  for (const controller of [blackjack, hilo, dice, poker, mines, baccarat, donate]) {
+  for (const controller of [blackjack, hilo, dice, poker, mines, tower, plinko, limbo, baccarat, donate]) {
     try {
       await controller.handleUpdate(update);
     } catch (err) {
@@ -484,7 +619,7 @@ async function bootstrap(): Promise<void> {
     });
     await bot.setMyDescription({
       description:
-        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo, Кубик, Видеопокер 1:1 с дилером, Mines и Бакара, а ещё банк донатов с ежедневными процентами. Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
+        "Gomo6 Games — бот с играми на дропсы: Блэкджек (21), hilo, Кубик, Видеопокер 1:1 с дилером, Mines, Башня, Плинко, Лимбо и Бакара. Есть профиль со статистикой (/profile) и банк донатов с ежедневными процентами (/donate). Ставки, оплата через подтверждение и живые столы прямо в сообщении.",
     });
     await bot.setMyCommands({
       commands: [
@@ -494,7 +629,11 @@ async function bootstrap(): Promise<void> {
         { command: "dice", description: "Играть в кубик" },
         { command: "poker", description: "Играть в видеопокер" },
         { command: "mines", description: "Играть в Mines (сапёр)" },
+        { command: "tower", description: "Играть в Башню (Tower)" },
+        { command: "plinko", description: "Играть в Плинко (Plinko)" },
+        { command: "limbo", description: "Играть в Лимбо (Limbo)" },
         { command: "baccarat", description: "Играть в бакару (Punto Banco)" },
+        { command: "profile", description: "Профиль и статистика по играм" },
         { command: "donate", description: "Банк донатов: доля, проценты, вывод" },
         { command: "pnl", description: "PnL и фактический RTP по играм" },
         { command: "rules", description: "Правила игр" },

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,6 +10,7 @@ import {
   formatPnlReport,
   recordPayoutInState,
   recordStakeInState,
+  userProfileFromState,
   type PnlLedgerState,
   type PnlStore,
 } from "./ledger";
@@ -138,5 +139,89 @@ describe("JsonPnlStore", () => {
     dirs.push(dir);
     const store = new JsonPnlStore(join(dir, "missing.json"));
     expect(store.load().games).toEqual({});
+  });
+
+
+  it("attributes stakes and payouts to players and builds a sorted profile snapshot", () => {
+    const state = createLedgerState();
+    const day = Date.UTC(2026, 11, 27, 12);
+    expect(recordStakeInState(state, "dice", 10, "p-a1", day, "user-a")).toBe(true);
+    expect(recordStakeInState(state, "blackjack", 50, "p-a2", day, "user-a")).toBe(true);
+    expect(recordStakeInState(state, "mines", 25, "p-b1", day, "user-b")).toBe(true);
+    expect(recordPayoutInState(state, "dice", 58, "k-a1", day, "user-a")).toBe(true);
+    // Duplicate payout key must not double count for the player either.
+    expect(recordPayoutInState(state, "dice", 58, "k-a1", day, "user-a")).toBe(false);
+    // Global-only call still updates global totals without inventing a user.
+    expect(recordStakeInState(state, "dice", 5, "p-anon", day)).toBe(true);
+    expect(Object.keys(state.users)).toEqual(["user-a", "user-b"]);
+
+    const profile = userProfileFromState(state, "user-a");
+    expect(profile.totalGames).toBe(2);
+    expect(profile.totalStakeVolume).toBe(60);
+    expect(profile.totalPayoutVolume).toBe(58);
+    expect(profile.net).toBe(2);
+    expect(profile.rtp).toBeCloseTo(58 / 60, 12);
+    expect(profile.avgStake).toBe(30);
+    expect(profile.games.map((game) => game.game)).toEqual(["blackjack", "dice"]);
+    expect(profile.games[0]).toMatchObject({
+      label: "Блэкджек",
+      games: 1,
+      stakeVolume: 50,
+      payoutVolume: 0,
+      net: 50,
+      share: 0.5,
+    });
+    expect(profile.games[1]).toMatchObject({
+      label: "Кубик",
+      games: 1,
+      stakeVolume: 10,
+      payoutVolume: 58,
+      net: -48,
+      share: 0.5,
+    });
+    expect(profile.games[1].rtp).toBeCloseTo(5.8, 12);
+
+    const other = userProfileFromState(state, "user-b");
+    expect(other.totalGames).toBe(1);
+    expect(other.net).toBe(25);
+    expect(other.rtp).toBe(0);
+    expect(other.games.map((game) => game.label)).toEqual(["Mines"]);
+
+    const empty = userProfileFromState(state, "nobody");
+    expect(empty).toMatchObject({
+      totalGames: 0,
+      totalStakeVolume: 0,
+      totalPayoutVolume: 0,
+      net: 0,
+      rtp: null,
+      avgStake: 0,
+      games: [],
+    });
+  });
+
+  it("persists per-player stats and migrates legacy ledger files without users", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gomo6-ledger-"));
+    dirs.push(dir);
+    const file = join(dir, "ledger.json");
+    const store = new JsonPnlStore(file);
+    const ledger = new PnlLedger(store, () => Date.UTC(2026, 11, 27, 12));
+    ledger.recordStake("plinko", 10, "pl-1", "user-1");
+    ledger.recordPayout("plinko", 4, "plinko:s:r1:payout", "user-1");
+    const reloaded = new PnlLedger(new JsonPnlStore(file), () => Date.UTC(2026, 11, 28, 12));
+    const profile = reloaded.userProfile("user-1");
+    expect(profile.totalGames).toBe(1);
+    expect(profile.totalPayoutVolume).toBe(4);
+    expect(profile.net).toBe(6);
+    expect(profile.games[0].label).toBe("Плинко");
+
+    // Old JSON without the users field still loads cleanly.
+    const legacyFile = join(dir, "legacy.json");
+    writeFileSync(
+      legacyFile,
+      JSON.stringify({ version: 1, games: {}, days: {}, processedStakes: [], processedPayouts: [] }),
+    );
+    const legacy = new PnlLedger(new JsonPnlStore(legacyFile));
+    expect(legacy.userProfile("user-1").totalGames).toBe(0);
+    expect(legacy.snapshot().total.stakeCount).toBe(0);
   });
 });

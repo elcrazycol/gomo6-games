@@ -158,7 +158,7 @@ describe("baccarat controller", () => {
       },
     } as any);
 
-    expect(t.ledger.recordStake).toHaveBeenCalledWith("baccarat", 10, payment.id);
+    expect(t.ledger.recordStake).toHaveBeenCalledWith("baccarat", 10, payment.id, "user");
     const session = sessionOf(t.controller, gameId);
     expect(session.phase).toBe("done");
     expect(session.result).toBe("banker");
@@ -178,6 +178,7 @@ describe("baccarat controller", () => {
       "baccarat",
       19,
       `baccarat:${gameId}:round:1:payout`,
+      "user",
     );
     const doneKeyboard = t.edits.at(-1)!.reply_markup.inline_keyboard as any[][];
     expect(doneKeyboard.at(-1)![0]).toMatchObject({
@@ -208,7 +209,7 @@ describe("baccarat controller", () => {
         payload: { game: "baccarat", gameId, stake: 10, bet: "tie" },
       },
     } as any);
-    expect(t.ledger.recordStake).toHaveBeenCalledWith("baccarat", 10, "pay-tie");
+    expect(t.ledger.recordStake).toHaveBeenCalledWith("baccarat", 10, "pay-tie", "user");
 
     const session = sessionOf(t.controller, gameId);
     expect(session.result).toBe("tie");
@@ -224,6 +225,7 @@ describe("baccarat controller", () => {
       "baccarat",
       90,
       `baccarat:${gameId}:round:1:payout`,
+      "user",
     );
   });
 
@@ -250,6 +252,7 @@ describe("baccarat controller", () => {
       "baccarat",
       25,
       `baccarat:${gameId}:round:1:payout`,
+      "user",
     );
   });
 });
