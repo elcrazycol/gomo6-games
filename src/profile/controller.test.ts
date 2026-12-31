@@ -9,7 +9,7 @@ function statsFixture(): UserProfileSnapshot {
     totalGames: 17,
     totalStakeVolume: 425,
     totalPayoutVolume: 510,
-    net: -85,
+    net: 85,
     rtp: 510 / 425,
     avgStake: 25,
     games: [
@@ -20,7 +20,7 @@ function statsFixture(): UserProfileSnapshot {
         games: 10,
         stakeVolume: 250,
         payoutVolume: 300,
-        net: -50,
+        net: 50,
         rtp: 1.2,
         share: 10 / 17,
       },
@@ -31,7 +31,7 @@ function statsFixture(): UserProfileSnapshot {
         games: 7,
         stakeVolume: 175,
         payoutVolume: 210,
-        net: -35,
+        net: 35,
         rtp: 1.2,
         share: 7 / 17,
       },
@@ -76,7 +76,7 @@ describe("profile controller", () => {
     expect(params.parse_mode).toBe("HTML");
     expect(params.caption).toContain("Профиль @lesha");
     expect(params.caption).toContain("Игр сыграно: <b>17</b>");
-    expect(params.caption).toContain("Профит: <b>-85 дропсов</b>");
+    expect(params.caption).toContain("Профит: <b>+85 дропсов</b>");
     expect(params.caption).toContain("Любимые игры: Mines — 10 игр, Блэкджек — 7 игр");
     expect(params.reply_markup).toEqual({
       inline_keyboard: [[{ text: "К играм", callback_data: "menu:back" }]],

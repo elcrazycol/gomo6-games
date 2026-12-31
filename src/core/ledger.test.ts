@@ -159,7 +159,7 @@ describe("JsonPnlStore", () => {
     expect(profile.totalGames).toBe(2);
     expect(profile.totalStakeVolume).toBe(60);
     expect(profile.totalPayoutVolume).toBe(58);
-    expect(profile.net).toBe(2);
+    expect(profile.net).toBe(-2);
     expect(profile.rtp).toBeCloseTo(58 / 60, 12);
     expect(profile.avgStake).toBe(30);
     expect(profile.games.map((game) => game.game)).toEqual(["blackjack", "dice"]);
@@ -168,7 +168,7 @@ describe("JsonPnlStore", () => {
       games: 1,
       stakeVolume: 50,
       payoutVolume: 0,
-      net: 50,
+      net: -50,
       share: 0.5,
     });
     expect(profile.games[1]).toMatchObject({
@@ -176,14 +176,14 @@ describe("JsonPnlStore", () => {
       games: 1,
       stakeVolume: 10,
       payoutVolume: 58,
-      net: -48,
+      net: 48,
       share: 0.5,
     });
     expect(profile.games[1].rtp).toBeCloseTo(5.8, 12);
 
     const other = userProfileFromState(state, "user-b");
     expect(other.totalGames).toBe(1);
-    expect(other.net).toBe(25);
+    expect(other.net).toBe(-25);
     expect(other.rtp).toBe(0);
     expect(other.games.map((game) => game.label)).toEqual(["Mines"]);
 
@@ -211,7 +211,7 @@ describe("JsonPnlStore", () => {
     const profile = reloaded.userProfile("user-1");
     expect(profile.totalGames).toBe(1);
     expect(profile.totalPayoutVolume).toBe(4);
-    expect(profile.net).toBe(6);
+    expect(profile.net).toBe(-6);
     expect(profile.games[0].label).toBe("Плинко");
 
     // Old JSON without the users field still loads cleanly.

@@ -365,7 +365,7 @@ export function userProfileFromState(
   );
   const games: UserProfileGame[] = Object.entries(rawGames)
     .map(([game, bucket]) => {
-      const net = bucket.stakeVolume - bucket.payoutVolume;
+      const net = bucket.payoutVolume - bucket.stakeVolume;
       return {
         game,
         label: gameLabel(game),
@@ -389,7 +389,7 @@ export function userProfileFromState(
     totalGames,
     totalStakeVolume,
     totalPayoutVolume,
-    net: totalStakeVolume - totalPayoutVolume,
+    net: totalPayoutVolume - totalStakeVolume,
     rtp: totalStakeVolume > 0 ? totalPayoutVolume / totalStakeVolume : null,
     avgStake: totalGames > 0 ? totalStakeVolume / totalGames : 0,
     games,
