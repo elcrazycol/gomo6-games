@@ -1,0 +1,48 @@
+name: Deploy to VPS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck && npm test && npm run build
+      - name: Sync build to VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq sshpass rsync
+          export SSHPASS="$VPS_PASSWORD"
+          RSYNC_SSH="sshpass -e ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+          rsync -az --delete -e "$RSYNC_SSH" dist/ "$VPS_USER@$VPS_HOST:/opt/gomo6-games/dist/"
+          rsync -az --delete -e "$RSYNC_SSH" src/ "$VPS_USER@$VPS_HOST:/opt/gomo6-games/src/"
+          rsync -az -e "$RSYNC_SSH" package.json package-lock.json README.md .env.example tsconfig.json tsconfig.build.json "$VPS_USER@$VPS_HOST:/opt/gomo6-games/"
+      - name: Install production deps and restart service
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          sshpass -p "$VPS_PASSWORD" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd /opt/gomo6-games
+          npm ci --omit=dev --no-audit --no-fund
+          chown -R gomo6:gomo6 /opt/gomo6-games/dist /opt/gomo6-games/src /opt/gomo6-games/node_modules \
+            /opt/gomo6-games/package.json /opt/gomo6-games/package-lock.json \
+            /opt/gomo6-games/README.md /opt/gomo6-games/.env.example \
+            /opt/gomo6-games/tsconfig.json /opt/gomo6-games/tsconfig.build.json
+          systemctl restart gomo6-games.service
+          sleep 3
+          systemctl is-active gomo6-games.service
+          journalctl -u gomo6-games.service -n 20 --no-pager
+          REMOTE
