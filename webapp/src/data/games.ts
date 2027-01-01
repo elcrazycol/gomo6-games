@@ -32,7 +32,7 @@ export const GAMES: GameMeta[] = [
   {
     id: "crash",
     title: "Краш",
-    kicker: "Ракета",
+    kicker: "Множитель",
     description: "Множитель растёт, пока летит ракета. Забери до взрыва.",
     category: "live",
     accent: "#FFE8E1",

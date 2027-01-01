@@ -6,7 +6,6 @@ import {
   crashTimeMs,
 } from "@engine/crash/engine";
 import { BetDock, GameShell } from "@/components/GameShell";
-import { RocketBurst, RocketIcon } from "@/components/Rocket";
 import { ActionButton, OutcomeBanner, StakePicker } from "@/components/ui";
 import { RTP } from "@/data/games";
 import { formatDrops, formatMult, formatSignedDrops } from "@/lib/format";
@@ -24,34 +23,11 @@ interface CrashOutcome {
 
 const MAX_MULT = 250;
 
-const STARS = Array.from({ length: 64 }, (_, i) => ({
-  left: ((i * 137.5) % 1000) / 10,
-  top: ((i * 71.3) % 1000) / 10,
-  size: i % 9 === 0 ? 2.6 : i % 4 === 0 ? 1.8 : 1.2,
-  opacity: 0.18 + ((i * 17) % 50) / 100,
-}));
+const MILESTONES = [2, 3, 5, 10, 25, 50, 100, 250] as const;
 
 function progressFor(multiplier: number): number {
-  return Math.max(0, Math.min(1, Math.log(Math.max(1, multiplier)) / Math.log(20)));
+  return Math.max(0, Math.min(1, Math.log(Math.max(1, multiplier)) / Math.log(MAX_MULT)));
 }
-
-/** Percent-based coordinates (0..100) so the scene fits any viewport. */
-function pointAt(progress: number): { x: number; y: number } {
-  const p = Math.max(0, Math.min(1, progress));
-  return { x: 14 + p * 66, y: 72 - Math.pow(p, 0.86) * 54 };
-}
-
-function makePath(progress: number, stepsOverride?: number): string {
-  const p = Math.max(0, Math.min(1, progress));
-  if (p <= 0) return "";
-  const steps = stepsOverride ?? Math.max(2, Math.floor(p * 48));
-  return Array.from({ length: steps + 1 }, (_, i) => {
-    const pt = pointAt((p * i) / steps);
-    return `${i === 0 ? "M" : "L"}${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`;
-  }).join(" ");
-}
-
-const GUIDE_PATH = makePath(1, 48);
 
 export function CrashGame({ onBack }: { onBack: () => void }) {
   const { beginRound, settleRound } = useGameStore();
@@ -150,20 +126,11 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
   const active = phase !== "idle";
   const shownMult = crashed && outcome ? outcome.multiplier : multiplier;
   const progress = active ? progressFor(shownMult) : 0;
-  const pos = pointAt(progress);
-  const angle = -16 - progress * 20;
-  const statusLabel =
-    phase === "idle"
-      ? "готов к взлёту"
-      : flying
-        ? "множитель растёт"
-        : crashed
-          ? "ракета взорвалась"
-          : "ставка забрана";
+  const toneClass = crashed ? "is-crashed" : phase === "cashed" ? "is-cashed" : "";
 
   return (
     <GameShell gameId="crash" onBack={onBack}>
-      <section className="stage stage-crash-game">
+      <section className={`stage stage-crash-game ${toneClass}`}>
         {history.length > 0 ? (
           <div className="crash-history" aria-label="Последние краши">
             {history.map((item, index) => (
@@ -178,80 +145,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
         ) : null}
 
         <div className="crash-scene-wrap">
-          <div className="crash-planet" aria-hidden="true" />
-          <div className="crash-horizon" aria-hidden="true" />
-          <div className="crash-stars" aria-hidden="true">
-            {STARS.map((star, i) => (
-              <span
-                key={i}
-                style={{
-                  left: `${star.left}%`,
-                  top: `${star.top}%`,
-                  width: star.size,
-                  height: star.size,
-                  opacity: star.opacity,
-                }}
-              />
-            ))}
-          </div>
-
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="crash-trail-svg" aria-hidden="true">
-            <path
-              d={GUIDE_PATH}
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="1.2"
-              strokeDasharray="2 8"
-              vectorEffect="non-scaling-stroke"
-              opacity="0.24"
-            />
-            {active && progress > 0 ? (
-              <>
-                <path
-                  d={makePath(progress)}
-                  fill="none"
-                  stroke="#0A84FF"
-                  strokeWidth="14"
-                  vectorEffect="non-scaling-stroke"
-                  opacity="0.16"
-                  strokeLinecap="round"
-                />
-                <path
-                  d={makePath(progress)}
-                  fill="none"
-                  stroke="#64D2FF"
-                  strokeWidth="3.4"
-                  vectorEffect="non-scaling-stroke"
-                  strokeLinecap="round"
-                />
-              </>
-            ) : null}
-          </svg>
-
-          {crashed ? (
-            <div
-              className="crash-burst-wrap"
-              style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
-              aria-hidden="true"
-            >
-              <RocketBurst className="crash-burst" />
-            </div>
-          ) : (
-            <div
-              className={`crash-rocket-wrap ${flying ? "is-flying" : ""}`}
-              style={{
-                left: `${pos.x}%`,
-                top: `${pos.y}%`,
-                transform: `translate(-50%, -50%) rotate(${angle}deg)`,
-              }}
-              aria-hidden="true"
-            >
-              <RocketIcon className="crash-rocket" />
-            </div>
-          )}
-
           <div className="crash-hud">
-            <span className="crash-status">{statusLabel}</span>
             <strong
               className={[
                 "crash-multiplier",
@@ -261,6 +155,27 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
             >
               {formatMult(shownMult)}
             </strong>
+          </div>
+
+          <div className="crash-chart" aria-hidden="true">
+            {MILESTONES.map((milestone) => {
+              const level = progressFor(milestone) * 100;
+              const reached = shownMult >= milestone;
+              return (
+                <div
+                  key={milestone}
+                  className={`crash-milestone ${reached ? "is-reached" : ""}`}
+                  style={{ bottom: `${level}%` }}
+                >
+                  <span className="crash-milestone-line" />
+                  <span className="crash-milestone-label">×{milestone}</span>
+                </div>
+              );
+            })}
+            <div className="crash-bar-track">
+              <span className="crash-bar-fill" style={{ height: `${progress * 100}%` }} />
+              <span className="crash-bar-dot" style={{ bottom: `${progress * 100}%` }} />
+            </div>
           </div>
         </div>
 
@@ -291,7 +206,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
           <div className="dock-row">
             <StakePicker stake={stake} onChange={setStake} />
             <ActionButton onClick={start} hint={`до ×${MAX_MULT} · RTP 98%`}>
-              {phase === "idle" ? "Запустить ракету" : "Ещё раз"}
+              {phase === "idle" ? "Старт" : "Ещё раз"}
             </ActionButton>
           </div>
         )}

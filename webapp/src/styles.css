@@ -1366,207 +1366,173 @@ button:focus-visible {
 
 .stage-crash-game {
   padding: 0;
-  background: #050914;
-  border: 0;
+  background: var(--surface);
+  border: 0.5px solid rgba(0, 0, 0, 0.06);
   border-radius: 28px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
 }
 
 .stage-crash-game .outcome-banner {
-  margin: 0 10px 10px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #f5f5f7;
-}
-
-.stage-crash-game .outcome-banner.is-win {
-  background: rgba(48, 209, 88, 0.16);
-  color: #30d158;
-}
-
-.stage-crash-game .outcome-banner.is-lose {
-  background: rgba(255, 69, 58, 0.16);
-  color: #ff6961;
+  margin: 0 12px 12px;
 }
 
 .crash-history {
   display: flex;
   gap: 6px;
-  padding: 12px 14px 10px;
+  padding: 12px 14px 0;
   overflow: hidden;
-}
-
-.crash-history-empty {
-  color: var(--dim);
-  font-size: 11px;
-  align-self: center;
 }
 
 .crash-history-chip {
   flex: 0 0 auto;
   padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--surface-2);
   font-size: 11px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.78);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .crash-history-chip.is-high {
-  background: rgba(100, 210, 255, 0.18);
-  color: #64d2ff;
+  background: rgba(0, 113, 227, 0.1);
+  color: var(--blue);
 }
 
 .crash-history-chip.is-low {
-  background: rgba(255, 105, 97, 0.14);
-  color: #ff8a84;
+  background: rgba(255, 59, 48, 0.08);
+  color: var(--red);
 }
 
 .crash-scene-wrap {
   position: relative;
   flex: 1;
-  min-height: 300px;
-  border-radius: 0 0 28px 28px;
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
-  background:
-    radial-gradient(500px 320px at 82% 82%, rgba(10, 132, 255, 0.22), transparent 68%),
-    linear-gradient(180deg, #070b16 0%, #0b1226 55%, #161d3d 100%);
-}
-
-.crash-stars {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
-
-.crash-stars span {
-  position: absolute;
-  display: block;
-  border-radius: 50%;
-  background: #fff;
-}
-
-.crash-trail-svg {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.crash-planet {
-  position: absolute;
-  right: -70px;
-  bottom: -96px;
-  width: 240px;
-  height: 240px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, #2c3f8f 0%, #17214f 58%, #0b1030 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-  pointer-events: none;
-}
-
-.crash-horizon {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 84%;
-  height: 16%;
-  background: linear-gradient(180deg, rgba(10, 132, 255, 0.14), rgba(10, 132, 255, 0));
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  pointer-events: none;
-}
-
-.crash-rocket-wrap {
-  position: absolute;
-  width: 86px;
-  height: 86px;
-  pointer-events: none;
-  will-change: left, top, transform;
-}
-
-.crash-rocket {
-  display: block;
-  width: 100%;
-  height: 100%;
-  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.4));
-}
-
-.crash-rocket-wrap:not(.is-flying) {
-  opacity: 0.55;
-}
-
-.crash-rocket-wrap:not(.is-flying) .crash-rocket {
-  filter: none;
-}
-
-.crash-burst-wrap {
-  position: absolute;
-  width: 176px;
-  height: 176px;
-  margin-left: -88px;
-  margin-top: -88px;
-  pointer-events: none;
-}
-
-.crash-burst {
-  display: block;
-  width: 100%;
-  height: 100%;
-  filter: drop-shadow(0 10px 24px rgba(255, 100, 60, 0.35));
-  transform-origin: center;
-  animation: burstIn 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes burstIn {
-  0% { transform: scale(0.35) rotate(-12deg); opacity: 0; }
-  45% { transform: scale(1.12) rotate(3deg); opacity: 1; }
-  100% { transform: scale(1) rotate(0); opacity: 1; }
 }
 
 .crash-hud {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  padding-top: 20px;
+  justify-content: center;
+  padding: 16px 0 6px;
   pointer-events: none;
 }
 
-.crash-status {
-  color: rgba(255, 255, 255, 0.65);
-  font-size: 11px;
-  font-weight: 500;
-}
-
 .crash-multiplier {
-  margin-top: 2px;
-  font-size: clamp(52px, 12vw, 78px);
+  font-size: clamp(50px, 12vw, 76px);
   font-weight: 700;
   letter-spacing: -0.05em;
   line-height: 1;
-  color: #fff;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
   transition: color 160ms ease;
 }
 
 .crash-multiplier.is-crashed {
-  color: #ff6961;
+  color: var(--red);
 }
 
 .crash-multiplier.is-cashed {
-  color: #64d2ff;
+  color: var(--green);
 }
 
-.crash-cashout-button {
-  width: 100%;
-  min-height: 52px;
-  font-size: 16px;
+.crash-chart {
+  position: relative;
+  flex: 1;
+  min-height: 190px;
+  margin: 20px 18px 20px;
+}
+
+.crash-milestone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+}
+
+.crash-milestone-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.07);
+  transition: border-color 160ms ease;
+}
+
+.crash-milestone-label {
+  position: absolute;
+  right: 0;
+  top: 0;
+  transform: translateY(-50%);
+  padding-left: 10px;
+  background: var(--surface);
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: color 160ms ease;
+}
+
+.crash-milestone.is-reached .crash-milestone-line {
+  border-color: rgba(0, 113, 227, 0.24);
+}
+
+.crash-milestone.is-reached .crash-milestone-label {
+  color: var(--blue);
+}
+
+.crash-bar-track {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.crash-bar-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #64d2ff, var(--blue));
+  transition: background 160ms ease;
+}
+
+.crash-bar-dot {
+  position: absolute;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  margin-bottom: -8px;
+  border-radius: 50%;
+  background: var(--blue);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 10px rgba(0, 113, 227, 0.45);
+  transition: background 160ms ease;
+}
+
+.stage-crash-game.is-crashed .crash-bar-fill {
+  background: var(--red);
+}
+
+.stage-crash-game.is-crashed .crash-bar-dot {
+  background: var(--red);
+  box-shadow: 0 2px 10px rgba(255, 59, 48, 0.4);
+}
+
+.stage-crash-game.is-cashed .crash-bar-fill {
+  background: var(--green);
+}
+
+.stage-crash-game.is-cashed .crash-bar-dot {
+  background: var(--green);
+  box-shadow: 0 2px 10px rgba(36, 138, 61, 0.4);
 }
 
 /* ------------------------------- plinko ------------------------------- */
@@ -1910,21 +1876,6 @@ button:focus-visible {
     font-size: 12px;
   }
 
-  .crash-scene-wrap {
-    min-height: 300px;
-  }
-
-  .crash-rocket-wrap {
-    width: 78px;
-    height: 78px;
-  }
-
-  .crash-burst-wrap {
-    width: 150px;
-    height: 150px;
-    margin-left: -75px;
-    margin-top: -75px;
-  }
 }
 
 @media (min-width: 600px) {
