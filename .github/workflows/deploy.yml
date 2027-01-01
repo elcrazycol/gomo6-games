@@ -40,7 +40,7 @@ jobs:
             /opt/gomo6-games/README.md /opt/gomo6-games/.env.example \
             /opt/gomo6-games/tsconfig.json /opt/gomo6-games/tsconfig.build.json
           if ! command -v nginx >/dev/null 2>&1; then
-            $DEBIAN_FRONTEND=noninteractive apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get update -qq
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx
           fi
           cat > /etc/nginx/sites-available/g6-games <<'NGINX'
