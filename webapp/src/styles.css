@@ -214,7 +214,7 @@ button:focus-visible {
 /* ------------------------------- lobby ------------------------------- */
 
 .lobby {
-  padding-top: 18px;
+  padding-top: 26px;
 }
 
 .hero {
@@ -441,7 +441,7 @@ button:focus-visible {
 }
 
 .catalog {
-  margin-top: 30px;
+  margin-top: 0;
 }
 
 .section-head {
@@ -2432,7 +2432,7 @@ button:focus-visible {
   }
 
   .lobby {
-    padding-top: 14px;
+    padding-top: 20px;
   }
 
   .hero {
@@ -2688,11 +2688,20 @@ button:focus-visible {
 
 @media (min-width: 1020px) {
   .game-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
   }
 
-  .game-card.is-wide {
-    grid-column: span 2;
+  .game-card-art {
+    height: 108px;
+  }
+
+  .game-card-bottom h3 {
+    font-size: 15px;
+  }
+
+  .game-card-bottom p {
+    font-size: 11px;
   }
 }
 

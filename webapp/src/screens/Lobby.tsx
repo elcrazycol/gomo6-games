@@ -1,11 +1,8 @@
 import { useMemo, useState } from "react";
 import { CATEGORY_LABELS, GAMES, type GameCategory, type GameId } from "@/data/games";
-import { CrashHero } from "@/components/CrashHero";
 import { GameArt } from "@/components/GameArt";
 import { Icon } from "@/components/Icons";
-import { BalanceBadge } from "@/components/ui";
 import { haptic } from "@/lib/gomo";
-import { useGameStore } from "@/state/store";
 
 type Filter = "all" | "cards" | "multipliers" | "grid";
 
@@ -23,7 +20,6 @@ export function Lobby({
   onOpenGame: (gameId: GameId) => void;
   onOpenProfile: () => void;
 }) {
-  const { balance, topUpDemo } = useGameStore();
   const [filter, setFilter] = useState<Filter>("all");
   const games = useMemo(() => {
     if (filter === "all") return GAMES;
@@ -32,35 +28,6 @@ export function Lobby({
 
   return (
     <main className="lobby">
-      <section className="hero">
-        <div className="hero-body">
-          <div className="hero-copy">
-            <span className="hero-kicker">Ракета · до ×250</span>
-            <h1>Краш</h1>
-            <p className="hero-tagline">Успей забрать до взрыва</p>
-            <p className="hero-text">
-              Множитель растёт с каждой секундой. Забирай выплату, пока ракета
-              не взорвалась — или ставка сгорит.
-            </p>
-            <div className="hero-actions">
-              <button
-                type="button"
-                className="hero-cta"
-                onClick={() => {
-                  haptic("tap");
-                  onOpenGame("crash");
-                }}
-              >
-                <span>Играть</span>
-                <Icon name="arrowRight" size={18} />
-              </button>
-              <BalanceBadge balance={balance} onTopUp={() => topUpDemo()} />
-            </div>
-          </div>
-          <CrashHero />
-        </div>
-      </section>
-
       <section className="catalog">
         <header className="section-head">
           <div>
@@ -89,7 +56,7 @@ export function Lobby({
             <button
               key={game.id}
               type="button"
-              className={`game-card ${game.id === "crash" ? "is-wide" : ""}`}
+              className="game-card"
               style={{ ["--game-accent" as string]: game.accent }}
               onClick={() => {
                 haptic("tap");
