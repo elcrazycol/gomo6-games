@@ -26,7 +26,8 @@ const MAX_MULT = 250;
 const MILESTONES = [2, 3, 5, 10, 25, 50, 100, 250] as const;
 
 function progressFor(multiplier: number): number {
-  return Math.max(0, Math.min(1, Math.log(Math.max(1, multiplier)) / Math.log(MAX_MULT)));
+  const level = Math.log(Math.max(1, multiplier)) / Math.log(MAX_MULT);
+  return Math.pow(Math.max(0, Math.min(1, level)), 1.35);
 }
 
 export function CrashGame({ onBack }: { onBack: () => void }) {
@@ -144,7 +145,12 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
           </div>
         ) : null}
 
-        <div className="crash-scene-wrap">
+        <div className="crash-scene-wrap" style={{ ["--p" as string]: progress }}>
+          <div className="crash-bg" aria-hidden="true">
+            <span className="crash-bg-grid" />
+            <span className="crash-bg-orb crash-bg-orb-a" />
+            <span className="crash-bg-orb crash-bg-orb-b" />
+          </div>
           <div className="crash-hud">
             <strong
               className={[
