@@ -1514,6 +1514,20 @@ button:focus-visible {
   flex: 1;
   min-height: 190px;
   margin: 20px 18px 20px;
+  pointer-events: none;
+}
+
+.crash-minor-lines {
+  position: absolute;
+  inset: 0 46px 0 0;
+}
+
+.crash-minor-lines span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.032);
 }
 
 .crash-milestone {

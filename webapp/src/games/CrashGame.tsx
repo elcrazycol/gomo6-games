@@ -25,9 +25,13 @@ const MAX_MULT = 250;
 
 const MILESTONES = [2, 3, 5, 10, 25, 50, 100, 250] as const;
 
-function progressFor(multiplier: number): number {
-  const level = Math.log(Math.max(1, multiplier)) / Math.log(MAX_MULT);
-  return Math.pow(Math.max(0, Math.min(1, level)), 1.35);
+/** Next camera range (1..N) that keeps the multiplier inside the frame. */
+function viewTargetFor(multiplier: number): number {
+  return MILESTONES.find((milestone) => multiplier <= milestone * 0.86) ?? MAX_MULT;
+}
+
+function progressOn(multiplier: number, viewMax: number): number {
+  return Math.max(0, Math.min(1, Math.log(Math.max(1, multiplier)) / Math.log(Math.max(2, viewMax))));
 }
 
 export function CrashGame({ onBack }: { onBack: () => void }) {
@@ -36,6 +40,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
   const [stake, setStake] = useState(10);
   const [phase, setPhase] = useState<Phase>("idle");
   const [multiplier, setMultiplier] = useState(1);
+  const [viewMax, setViewMax] = useState(2);
   const [outcome, setOutcome] = useState<CrashOutcome | null>(null);
   const [history, setHistory] = useState<number[]>([]);
   const [message, setMessage] = useState<string | null>(null);
@@ -43,6 +48,8 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
   const rafRef = useRef<number | null>(null);
   const crashPointRef = useRef<number>(1.96);
   const startedAtRef = useRef<number>(0);
+  const viewRef = useRef(2);
+  const lastFrameRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -55,6 +62,9 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
     (cp: number, roundStake: number) => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
+      const finalView = Math.max(viewRef.current, viewTargetFor(cp));
+      viewRef.current = finalView;
+      setViewMax(finalView);
       setMultiplier(cp);
       setPhase("crashed");
       setOutcome({ win: false, payout: 0, multiplier: cp });
@@ -80,6 +90,9 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
     setOutcome(null);
     setPhase("flying");
     setMultiplier(1);
+    viewRef.current = 2;
+    setViewMax(2);
+    lastFrameRef.current = 0;
     const cp = crashPoint(RTP, Math.random);
     crashPointRef.current = cp;
     const started = performance.now();
@@ -92,7 +105,19 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
         finishCrash(cp, stake);
         return;
       }
-      setMultiplier(crashMultiplierAt(elapsed));
+      const nextMultiplier = crashMultiplierAt(elapsed);
+      const targetView = viewTargetFor(nextMultiplier);
+      const dt = lastFrameRef.current
+        ? Math.min(0.05, Math.max(0.001, (now - lastFrameRef.current) / 1000))
+        : 0.016;
+      lastFrameRef.current = now;
+      const currentView = viewRef.current;
+      if (Math.abs(targetView - currentView) > 0.005) {
+        const smoothed = currentView + (targetView - currentView) * (1 - Math.exp(-dt * 6.5));
+        viewRef.current = smoothed;
+        setViewMax(smoothed);
+      }
+      setMultiplier(nextMultiplier);
       rafRef.current = requestAnimationFrame(loop);
     };
     rafRef.current = requestAnimationFrame(loop);
@@ -126,7 +151,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
   const crashed = phase === "crashed";
   const active = phase !== "idle";
   const shownMult = crashed && outcome ? outcome.multiplier : multiplier;
-  const progress = active ? progressFor(shownMult) : 0;
+  const progress = active ? progressOn(shownMult, viewMax) : 0;
   const toneClass = crashed ? "is-crashed" : phase === "cashed" ? "is-cashed" : "";
 
   return (
@@ -164,14 +189,20 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
           </div>
 
           <div className="crash-chart" aria-hidden="true">
+            <div className="crash-minor-lines">
+              {Array.from({ length: 9 }, (_, i) => (
+                <span key={i} style={{ bottom: `${(i + 1) * 10}%` }} />
+              ))}
+            </div>
             {MILESTONES.map((milestone) => {
-              const level = progressFor(milestone) * 100;
+              const bottom = (Math.log(milestone) / Math.log(Math.max(2, viewMax))) * 100;
+              const opacity = Math.max(0, Math.min(1, (104 - bottom) / 4));
               const reached = shownMult >= milestone;
               return (
                 <div
                   key={milestone}
                   className={`crash-milestone ${reached ? "is-reached" : ""}`}
-                  style={{ bottom: `${level}%` }}
+                  style={{ bottom: `${bottom}%`, opacity }}
                 >
                   <span className="crash-milestone-line" />
                   <span className="crash-milestone-label">×{milestone}</span>
