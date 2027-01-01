@@ -15,6 +15,14 @@ export function formatSigned(value: number): string {
   return `${rounded > 0 ? "+" : "−"}${formatInt(Math.abs(rounded))}`;
 }
 
+export function formatSignedDrops(value: number): string {
+  const rounded = Math.round(value);
+  if (rounded === 0) return "0 дропсов";
+  const sign = rounded > 0 ? "+" : "−";
+  const abs = Math.abs(rounded);
+  return `${sign}${formatInt(abs)} ${plural(abs, ["дропс", "дропса", "дропсов"])}`;
+}
+
 export function formatMult(value: number): string {
   const safe = Number.isFinite(value) ? value : 0;
   if (safe >= 100) return `×${safe.toFixed(0)}`;

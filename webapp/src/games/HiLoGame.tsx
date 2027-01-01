@@ -9,7 +9,7 @@ import { BetDock, GameShell } from "@/components/GameShell";
 import { CardFace } from "@/components/CardFace";
 import { ActionButton, OutcomeBanner, StakePicker } from "@/components/ui";
 import { RTP } from "@/data/games";
-import { formatMult, formatSigned } from "@/lib/format";
+import { formatMult, formatSigned, formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
 import { useGameStore } from "@/state/store";
 import { useAbandonGuard } from "@/state/useAbandonGuard";
@@ -102,7 +102,7 @@ export function HiLoGame({ onBack }: { onBack: () => void }) {
     setPhase("done");
     setOutcome({
       tone: "win",
-      title: `${formatSigned(payout - stake)} дропсов`,
+      title: formatSignedDrops(payout - stake),
       subtitle: `забрано ×${multiplier.toFixed(2)} после ${streak} ${streak === 1 ? "шага" : "шагов"}`,
     });
     guard.clearActive();

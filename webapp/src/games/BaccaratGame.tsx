@@ -10,7 +10,7 @@ import {
 import { BetDock, GameShell } from "@/components/GameShell";
 import { CardFace } from "@/components/CardFace";
 import { ActionButton, OutcomeBanner, StakePicker } from "@/components/ui";
-import { formatSigned } from "@/lib/format";
+import { formatSigned, formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
 import { useGameStore } from "@/state/store";
 
@@ -100,7 +100,7 @@ export function BaccaratGame({ onBack }: { onBack: () => void }) {
             title={
               outcome.profit === 0
                 ? "Возврат ставки"
-                : `${outcome.profit > 0 ? "+" : "−"}${Math.abs(outcome.profit)} дропсов`
+                : formatSignedDrops(outcome.profit)
             }
             subtitle={`${resultLabel}${round?.natural ? " · натурал" : ""}`}
           />

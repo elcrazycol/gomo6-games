@@ -10,7 +10,7 @@ import {
 import { BetDock, GameShell } from "@/components/GameShell";
 import { ActionButton, OutcomeBanner, StakePicker } from "@/components/ui";
 import { RTP } from "@/data/games";
-import { formatDrops, formatMult, formatPercent, formatSigned } from "@/lib/format";
+import { formatDrops, formatMult, formatPercent, formatSigned, formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
 import { useGameStore } from "@/state/store";
 import { useAbandonGuard } from "@/state/useAbandonGuard";
@@ -102,7 +102,7 @@ export function LimboGame({ onBack }: { onBack: () => void }) {
         ) : phase === "done" && outcome ? (
           <OutcomeBanner
             tone={outcome.win ? "win" : "lose"}
-            title={outcome.win ? `${formatSigned(outcome.payout - stake)} дропсов` : `${formatSigned(-stake)} дропсов`}
+            title={outcome.win ? formatSignedDrops(outcome.payout - stake) : formatSignedDrops(-stake)}
             subtitle={
               outcome.win
                 ? `выпало ${formatMult(outcome.roll)} при цели ${formatMult(target)}`

@@ -13,7 +13,7 @@ import {
 import { BetDock, GameShell } from "@/components/GameShell";
 import { ActionButton, OutcomeBanner, Segmented, StakePicker } from "@/components/ui";
 import { RTP } from "@/data/games";
-import { formatMult, formatSigned } from "@/lib/format";
+import { formatMult, formatSigned, formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
 import { useGameStore } from "@/state/store";
 import { useAbandonGuard } from "@/state/useAbandonGuard";
@@ -200,8 +200,8 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
             tone={win ? "win" : "lose"}
             title={
               win
-                ? `${formatSigned(outcome.payout - stake)} дропсов`
-                : `${formatSigned(outcome.payout - stake)} дропсов`
+                ? formatSignedDrops(outcome.payout - stake)
+                : formatSignedDrops(outcome.payout - stake)
             }
             subtitle={`×${outcome.multiplier.toFixed(2)} · корзина ${outcome.bucket + 1} из 13`}
           />

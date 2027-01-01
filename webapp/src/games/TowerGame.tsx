@@ -11,7 +11,7 @@ import {
 import { BetDock, GameShell } from "@/components/GameShell";
 import { ActionButton, OutcomeBanner, Segmented, StakePicker } from "@/components/ui";
 import { RTP } from "@/data/games";
-import { formatDrops, formatMult, formatSigned } from "@/lib/format";
+import { formatDrops, formatMult, formatSigned, formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
 import { useGameStore } from "@/state/store";
 import { useAbandonGuard } from "@/state/useAbandonGuard";
@@ -169,8 +169,8 @@ export function TowerGame({ onBack }: { onBack: () => void }) {
             tone={outcome.type === "cashout" ? "win" : "lose"}
             title={
               outcome.type === "cashout"
-                ? `${formatSigned(outcome.payout - stake)} дропсов`
-                : `${formatSigned(-stake)} дропсов`
+                ? formatSignedDrops(outcome.payout - stake)
+                : formatSignedDrops(-stake)
             }
             subtitle={
               outcome.type === "cashout"

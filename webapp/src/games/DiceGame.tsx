@@ -10,7 +10,7 @@ import {
 import { BetDock, GameShell } from "@/components/GameShell";
 import { ActionButton, OutcomeBanner, Segmented, StakePicker } from "@/components/ui";
 import { RTP } from "@/data/games";
-import { formatMult, formatSigned } from "@/lib/format";
+import { formatMult, formatSigned, formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
 import { useGameStore } from "@/state/store";
 import { useAbandonGuard } from "@/state/useAbandonGuard";
@@ -123,7 +123,7 @@ export function DiceGame({ onBack }: { onBack: () => void }) {
         {outcome ? (
           <OutcomeBanner
             tone={won ? "win" : "lose"}
-            title={won ? `${formatSigned(outcome.profit)} дропсов` : `${formatSigned(outcome.profit)} дропсов`}
+            title={won ? formatSignedDrops(outcome.profit) : formatSignedDrops(outcome.profit)}
             subtitle={won ? `выплата ${formatMult(outcome.multiplier)}` : "в следующий раз зайдёт"}
           />
         ) : null}
