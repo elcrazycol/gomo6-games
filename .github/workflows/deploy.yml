@@ -13,7 +13,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run typecheck && npm test && npm run build
+      - run: npm run typecheck && npm test && npm run build && npm run build:webapp
       - name: Sync build to VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -22,9 +22,9 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq sshpass
-          tar -czf - dist src package.json package-lock.json README.md .env.example tsconfig.json tsconfig.build.json \
+          tar -czf - dist src webapp/dist package.json package-lock.json README.md .env.example tsconfig.json tsconfig.build.json \
             | sshpass -p "$VPS_PASSWORD" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$VPS_USER@$VPS_HOST" \
-              'set -euo pipefail; rm -rf /opt/gomo6-games/dist /opt/gomo6-games/src; tar -xzf - -C /opt/gomo6-games'
+              'set -euo pipefail; rm -rf /opt/gomo6-games/dist /opt/gomo6-games/src /opt/gomo6-games/webapp/dist; tar -xzf - -C /opt/gomo6-games'
       - name: Install production deps and restart service
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -35,12 +35,38 @@ jobs:
           set -euo pipefail
           cd /opt/gomo6-games
           npm ci --omit=dev --no-audit --no-fund
-          chown -R gomo6:gomo6 /opt/gomo6-games/dist /opt/gomo6-games/src /opt/gomo6-games/node_modules \
+          chown -R gomo6:gomo6 /opt/gomo6-games/dist /opt/gomo6-games/src /opt/gomo6-games/webapp /opt/gomo6-games/node_modules \
             /opt/gomo6-games/package.json /opt/gomo6-games/package-lock.json \
             /opt/gomo6-games/README.md /opt/gomo6-games/.env.example \
             /opt/gomo6-games/tsconfig.json /opt/gomo6-games/tsconfig.build.json
+          if ! command -v nginx >/dev/null 2>&1; then
+            $DEBIAN_FRONTEND=noninteractive apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx
+          fi
+          cat > /etc/nginx/sites-available/g6-games <<'NGINX'
+          server {
+            listen 80;
+            listen [::]:80;
+            server_name g6-games.wtfchan.lol;
+            root /opt/gomo6-games/webapp/dist;
+            index index.html;
+            location /assets/ {
+              try_files $uri =404;
+              add_header Cache-Control "public, max-age=31536000, immutable";
+            }
+            location / {
+              try_files $uri $uri/ /index.html;
+              add_header Cache-Control "no-cache";
+            }
+          }
+          NGINX
+          ln -sf /etc/nginx/sites-available/g6-games /etc/nginx/sites-enabled/g6-games
+          rm -f /etc/nginx/sites-enabled/default
+          nginx -t
+          systemctl enable nginx >/dev/null 2>&1 || true
+          systemctl reload nginx || systemctl restart nginx
           systemctl restart gomo6-games.service
           sleep 3
           systemctl is-active gomo6-games.service
-          journalctl -u gomo6-games.service -n 20 --no-pager
+          journalctl -u gomo6-games.service -n 10 --no-pager
           REMOTE
