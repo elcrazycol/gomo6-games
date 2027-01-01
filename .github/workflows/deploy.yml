@@ -41,13 +41,30 @@ jobs:
             /opt/gomo6-games/tsconfig.json /opt/gomo6-games/tsconfig.build.json
           if ! command -v nginx >/dev/null 2>&1; then
             DEBIAN_FRONTEND=noninteractive apt-get update -qq
-            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx openssl
+          fi
+          mkdir -p /etc/nginx/ssl
+          if [ ! -f /etc/nginx/ssl/g6-games.crt ]; then
+            openssl req -x509 -nodes -newkey rsa:2048 -days 3650 \
+              -keyout /etc/nginx/ssl/g6-games.key \
+              -out /etc/nginx/ssl/g6-games.crt \
+              -subj "/CN=g6-games.wtfchan.lol"
           fi
           cat > /etc/nginx/sites-available/g6-games <<'NGINX'
           server {
             listen 80;
             listen [::]:80;
             server_name g6-games.wtfchan.lol;
+            return 301 https://$host$request_uri;
+          }
+          server {
+            listen 443 ssl;
+            listen [::]:443 ssl;
+            http2 on;
+            server_name g6-games.wtfchan.lol;
+            ssl_certificate /etc/nginx/ssl/g6-games.crt;
+            ssl_certificate_key /etc/nginx/ssl/g6-games.key;
+            ssl_protocols TLSv1.2 TLSv1.3;
             root /opt/gomo6-games/webapp/dist;
             index index.html;
             location /assets/ {
