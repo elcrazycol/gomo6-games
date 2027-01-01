@@ -7,12 +7,12 @@ import {
   getMinesOdds,
   minesMultiplier,
   minesPayout,
-  placeMines,
 } from "@engine/mines/engine";
 import { BetDock, GameShell } from "@/components/GameShell";
 import { ActionButton, OutcomeBanner, Segmented, StakePicker } from "@/components/ui";
 import { RTP } from "@/data/games";
-import { formatDrops, formatMult, formatSigned, formatSignedDrops } from "@/lib/format";
+import { api, errorMessage } from "@/lib/api";
+import { formatDrops, formatMult, formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
 import { useGameStore } from "@/state/store";
 import { useAbandonGuard } from "@/state/useAbandonGuard";
@@ -24,8 +24,10 @@ interface MinesOutcome {
 }
 
 export function MinesGame({ onBack }: { onBack: () => void }) {
-  const { beginRound, settleRound } = useGameStore();
+  const { refresh } = useGameStore();
   const guard = useAbandonGuard("mines");
+  const [roundId, setRoundId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [stake, setStake] = useState(10);
   const [preset, setPreset] = useState<number>(DEFAULT_MINES);
   const [phase, setPhase] = useState<"idle" | "playing" | "done">("idle");
@@ -35,62 +37,91 @@ export function MinesGame({ onBack }: { onBack: () => void }) {
   const [outcome, setOutcome] = useState<MinesOutcome | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const start = () => {
-    if (!beginRound(stake)) {
-      setMessage("Не хватает дропсов — пополни демо-баланс.");
-      return;
-    }
-    guard.markActive(stake);
+  const start = async () => {
+    if (busy) return;
+    setBusy(true);
     setMessage(null);
-    setOutcome(null);
-    setHitCell(null);
-    setMines(placeMines(preset));
-    setOpened([]);
-    setPhase("playing");
-    haptic("tap");
-  };
-
-  const cashout = () => {
-    if (phase !== "playing" || opened.length === 0) return;
-    const multiplier = minesMultiplier(preset, opened.length, RTP);
-    const payout = minesPayout(stake, preset, opened.length, RTP);
-    setPhase("done");
-    setOutcome({ type: "cashout", payout, multiplier });
-    guard.clearActive();
-    settleRound("mines", stake, payout, {
-      multiplier,
-      detail: `${opened.length} клеток · ${preset} мин`,
-    });
-    haptic("success");
-  };
-
-  const openCell = (index: number) => {
-    if (phase !== "playing" || opened.includes(index)) return;
-    if (mines.includes(index)) {
-      setHitCell(index);
-      setPhase("done");
-      setOutcome({ type: "boom", payout: 0, multiplier: 0 });
-      guard.clearActive();
-      settleRound("mines", stake, 0, { detail: `мина на ${preset} из 25` });
-      haptic("error");
-      return;
+    try {
+      const res = await api<{ roundId: string; mines: number; balance: number }>(
+        "/mines/start",
+        { stake, mines: preset },
+      );
+      setRoundId(res.roundId);
+      guard.markActive(res.roundId);
+      setOutcome(null);
+      setHitCell(null);
+      setMines([]);
+      setOpened([]);
+      setPhase("playing");
+      void refresh();
+      haptic("tap");
+    } catch (err) {
+      setMessage(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
-    const nextOpened = [...opened, index];
-    setOpened(nextOpened);
-    const safeCount = MINES_CELLS - preset;
-    if (nextOpened.length >= safeCount) {
-      const multiplier = minesMultiplier(preset, nextOpened.length, RTP);
-      const payout = minesPayout(stake, preset, nextOpened.length, RTP);
+  };
+
+  const cashout = async () => {
+    if (phase !== "playing" || opened.length === 0 || !roundId || busy) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await api<{ payout: number; multiplier: number; balance: number }>(
+        "/mines/cashout",
+        { roundId },
+      );
       setPhase("done");
-      setOutcome({ type: "cashout", payout, multiplier });
+      setOutcome({ type: "cashout", payout: res.payout, multiplier: res.multiplier });
       guard.clearActive();
-      settleRound("mines", stake, payout, {
-        multiplier,
-        detail: "поле очищено",
-      });
+      void refresh();
       haptic("success");
-    } else {
-      haptic("select");
+    } catch (err) {
+      setMessage(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openCell = async (index: number) => {
+    if (phase !== "playing" || opened.includes(index) || !roundId || busy) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await api<{
+        hit: boolean;
+        cell: number;
+        opened: number[];
+        mines?: number[];
+        settled: boolean;
+        payout: number;
+        multiplier: number;
+        balance: number;
+      }>("/mines/open", { roundId, cell: index });
+      void refresh();
+      if (res.hit) {
+        setHitCell(index);
+        setMines(res.mines ?? []);
+        setOpened(res.opened);
+        setPhase("done");
+        setOutcome({ type: "boom", payout: 0, multiplier: 0 });
+        guard.clearActive();
+        haptic("error");
+        return;
+      }
+      setOpened(res.opened);
+      if (res.settled) {
+        setPhase("done");
+        setOutcome({ type: "cashout", payout: res.payout, multiplier: res.multiplier });
+        guard.clearActive();
+        haptic("success");
+      } else {
+        haptic("select");
+      }
+    } catch (err) {
+      setMessage(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -119,7 +150,7 @@ export function MinesGame({ onBack }: { onBack: () => void }) {
               <button
                 key={index}
                 type="button"
-                disabled={phase !== "playing" || order >= 0}
+                disabled={phase !== "playing" || order >= 0 || busy}
                 className={[
                   "mine-cell",
                   order >= 0 ? "is-open" : "",
@@ -127,7 +158,7 @@ export function MinesGame({ onBack }: { onBack: () => void }) {
                   isHit ? "is-hit" : "",
                   phase === "done" && wasSafe ? "is-safe" : "",
                 ].join(" ")}
-                onClick={() => openCell(index)}
+                onClick={() => void openCell(index)}
               >
                 {order >= 0 ? <span>{order + 1}</span> : null}
                 {revealed ? <b>{isHit ? "✹" : "✕"}</b> : null}
@@ -162,8 +193,8 @@ export function MinesGame({ onBack }: { onBack: () => void }) {
               <strong>{opened.length ? formatDrops(currentPayout) : "—"}</strong>
             </div>
             <ActionButton
-              onClick={cashout}
-              disabled={opened.length === 0}
+              onClick={() => void cashout()}
+              disabled={opened.length === 0 || busy}
               variant={opened.length ? "primary" : "quiet"}
               hint={opened.length ? `множитель ${formatMult(currentMultiplier)}` : "открой клетку"}
             >
@@ -182,8 +213,12 @@ export function MinesGame({ onBack }: { onBack: () => void }) {
             />
             <div className="dock-row">
               <StakePicker stake={stake} onChange={setStake} />
-              <ActionButton onClick={start} hint={`ставка ${stake} · ${preset} мин`}>
-                {phase === "done" ? "Ещё раз" : "Открыть поле"}
+              <ActionButton
+                onClick={() => void start()}
+                disabled={busy}
+                hint={`ставка ${stake} · ${preset} мин`}
+              >
+                {busy ? "Загрузка…" : phase === "done" ? "Ещё раз" : "Открыть поле"}
               </ActionButton>
             </div>
           </>

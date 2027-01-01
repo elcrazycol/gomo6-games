@@ -2,18 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import {
   LIMBO_TARGETS,
   limboChance,
-  limboPayout,
-  limboRoll,
   limboTargetPayout,
-  limboWin,
 } from "@engine/limbo/engine";
 import { BetDock, GameShell } from "@/components/GameShell";
 import { ActionButton, OutcomeBanner, StakePicker } from "@/components/ui";
 import { RTP } from "@/data/games";
-import { formatDrops, formatMult, formatPercent, formatSigned, formatSignedDrops } from "@/lib/format";
+import { api, errorMessage } from "@/lib/api";
+import { formatDrops, formatMult, formatPercent, formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
 import { useGameStore } from "@/state/store";
-import { useAbandonGuard } from "@/state/useAbandonGuard";
 
 interface LimboOutcome {
   roll: number;
@@ -22,8 +19,7 @@ interface LimboOutcome {
 }
 
 export function LimboGame({ onBack }: { onBack: () => void }) {
-  const { beginRound, settleRound } = useGameStore();
-  const guard = useAbandonGuard("limbo");
+  const { refresh } = useGameStore();
   const [stake, setStake] = useState(10);
   const [target, setTarget] = useState(2);
   const [phase, setPhase] = useState<"idle" | "rolling" | "done">("idle");
@@ -38,19 +34,25 @@ export function LimboGame({ onBack }: { onBack: () => void }) {
     };
   }, []);
 
-  const play = () => {
+  const play = async () => {
     if (phase === "rolling") return;
-    if (!beginRound(stake)) {
-      setMessage("Не хватает дропсов — пополни демо-баланс.");
-      return;
-    }
-    guard.markActive(stake);
+    const previousPhase = phase;
     setMessage(null);
     setOutcome(null);
     setPhase("rolling");
-    const roll = limboRoll(RTP, Math.random);
-    const win = limboWin(target, roll);
-    const payout = limboPayout(stake, target, roll);
+    let result: { roll: number; win: boolean; payout: number; balance: number };
+    try {
+      result = await api<{ roll: number; win: boolean; payout: number; balance: number }>(
+        "/limbo/play",
+        { stake, target },
+      );
+    } catch (err) {
+      setMessage(errorMessage(err));
+      setPhase(previousPhase);
+      return;
+    }
+    void refresh();
+    const { roll, win, payout } = result;
     const started = performance.now();
     const duration = 820;
     const frame = (now: number) => {
@@ -64,11 +66,6 @@ export function LimboGame({ onBack }: { onBack: () => void }) {
       }
       rafRef.current = null;
       setDisplay(roll);
-      guard.clearActive();
-      settleRound("limbo", stake, payout, {
-        multiplier: win ? target : 0,
-        detail: `цель ${formatMult(target)} · выпало ${formatMult(roll)}`,
-      });
       setOutcome({ roll, win, payout });
       setPhase("done");
       haptic(win ? "success" : "error");

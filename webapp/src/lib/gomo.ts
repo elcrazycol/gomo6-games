@@ -44,6 +44,7 @@ export interface GomoWebApp {
     setParams?: (params: Record<string, unknown>) => void;
   };
   sendData?: (data: string) => void;
+  refreshInitData?: () => Promise<string>;
   openDropsPayment?: (paymentId: string, cb?: (status: string) => void) => void;
   openTelegramLink?: (url: string) => void;
   close?: () => void;
@@ -85,9 +86,9 @@ export function initGomoWebApp(): void {
   try {
     wa.ready?.();
     if (!wa.isExpanded) wa.expand?.();
-    wa.setHeaderColor?.("#06130f");
-    wa.setBackgroundColor?.("#06130f");
-    wa.setBottomBarColor?.("#06130f");
+    wa.setHeaderColor?.("#f5f5f7");
+    wa.setBackgroundColor?.("#f5f5f7");
+    wa.setBottomBarColor?.("#f5f5f7");
   } catch {
     /* host bridge may be unavailable in standalone preview */
   }
@@ -107,10 +108,31 @@ export function haptic(kind: "tap" | "select" | "success" | "error" | "warning")
   }
 }
 
-export function openDropsPayment(paymentId: string): void {
+let refreshPromise: Promise<string> | null = null;
+
+export async function refreshGomoInitData(): Promise<boolean> {
+  const wa = getGomoWebApp();
+  if (!wa?.refreshInitData) return false;
+  try {
+    if (!refreshPromise) {
+      refreshPromise = wa.refreshInitData().finally(() => {
+        refreshPromise = null;
+      });
+    }
+    const fresh = await refreshPromise;
+    return typeof fresh === "string" && fresh.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export function openDropsPayment(
+  paymentId: string,
+  callback?: (status: string) => void,
+): void {
   const wa = getGomoWebApp();
   try {
-    wa?.openDropsPayment?.(paymentId, () => undefined);
+    wa?.openDropsPayment?.(paymentId, callback ?? (() => undefined));
   } catch {
     /* noop */
   }

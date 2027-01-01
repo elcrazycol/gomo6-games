@@ -11,13 +11,14 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "dev:webapp": "vite --config webapp/vite.config.ts",
+    "dev:api": "tsx src/webapp/dev.ts",
     "build:webapp": "vite build --config webapp/vite.config.ts"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "@gomo6/bot": "^0.3.0",
+    "@gomo6/bot": "^0.4.0",
     "jpeg-js": "^0.4.4",
     "pngjs": "^7.0.0"
   },

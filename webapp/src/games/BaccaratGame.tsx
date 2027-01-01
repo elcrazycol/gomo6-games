@@ -1,16 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  createShoe,
-  dealBaccarat,
-  settleBaccarat,
-  type BaccaratBet,
-  type BaccaratRound,
-  type BaccaratSettlement,
+import { useState } from "react";
+import type {
+  BaccaratBet,
+  BaccaratRound,
+  BaccaratSettlement,
 } from "@engine/baccarat/engine";
 import { BetDock, GameShell } from "@/components/GameShell";
 import { CardFace } from "@/components/CardFace";
 import { ActionButton, OutcomeBanner, StakePicker } from "@/components/ui";
-import { formatSigned, formatSignedDrops } from "@/lib/format";
+import { api, errorMessage } from "@/lib/api";
+import { formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
 import { useGameStore } from "@/state/store";
 
@@ -21,36 +19,35 @@ const BET_OPTIONS: Array<{ value: BaccaratBet; title: string; hint: string }> = 
 ];
 
 export function BaccaratGame({ onBack }: { onBack: () => void }) {
-  const { beginRound, settleRound } = useGameStore();
+  const { refresh } = useGameStore();
   const [stake, setStake] = useState(10);
   const [bet, setBet] = useState<BaccaratBet>("player");
   const [phase, setPhase] = useState<"idle" | "done">("idle");
+  const [busy, setBusy] = useState(false);
   const [round, setRound] = useState<BaccaratRound | null>(null);
   const [outcome, setOutcome] = useState<BaccaratSettlement | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const shoeRef = useRef<ReturnType<typeof createShoe>>([]);
 
-  useEffect(() => {
-    shoeRef.current = [];
-  }, []);
-
-  const deal = () => {
-    if (!beginRound(stake)) {
-      setMessage("Не хватает дропсов — пополни демо-баланс.");
-      return;
-    }
+  const deal = async () => {
+    if (busy) return;
+    setBusy(true);
     setMessage(null);
-    if (shoeRef.current.length < 12) shoeRef.current = createShoe(8);
-    const nextRound = dealBaccarat(shoeRef.current);
-    const settlement = settleBaccarat(bet, nextRound.result, stake);
-    setRound(nextRound);
-    setOutcome(settlement);
-    setPhase("done");
-    settleRound("baccarat", stake, settlement.payout, {
-      multiplier: settlement.payout > 0 ? settlement.payout / stake : 0,
-      detail: `ставка на ${BET_OPTIONS.find((item) => item.value === bet)?.title.toLowerCase() ?? bet}`,
-    });
-    haptic(settlement.profit > 0 ? "success" : settlement.profit < 0 ? "error" : "select");
+    try {
+      const res = await api<{
+        round: BaccaratRound;
+        outcome: BaccaratSettlement;
+        balance: number;
+      }>("/baccarat/deal", { stake, bet });
+      setRound(res.round);
+      setOutcome(res.outcome);
+      setPhase("done");
+      void refresh();
+      haptic(res.outcome.profit > 0 ? "success" : res.outcome.profit < 0 ? "error" : "select");
+    } catch (err) {
+      setMessage(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const resultLabel = round
@@ -61,18 +58,26 @@ export function BaccaratGame({ onBack }: { onBack: () => void }) {
         : "Ничья"
     : "";
 
-  const renderHand = (label: string, cards: BaccaratRound["player"], total: number, tone: string) => (
-    <div className={`bac-hand ${tone}`}>
+  const renderHand = (
+    label: string,
+    cards: BaccaratRound["player"],
+    total: number,
+    role: "banker" | "player",
+  ) => (
+    <div className={`bac-hand bac-hand-${role}`}>
       <div className="bac-hand-head">
         <span>{label}</span>
-        <strong>{cards.length ? total : "—"}</strong>
+        <strong>{cards.length ? total : ""}</strong>
       </div>
       <div className="bac-cards">
         {cards.length === 0 ? (
-          <div className="playing-card is-empty" />
+          <>
+            <CardFace faceDown />
+            <CardFace faceDown />
+          </>
         ) : (
           cards.map((card, index) => (
-            <CardFace key={`${card.rank}-${card.suit}-${index}`} card={card} small />
+            <CardFace key={`${card.rank}-${card.suit}-${index}`} card={card} />
           ))
         )}
       </div>
@@ -82,17 +87,8 @@ export function BaccaratGame({ onBack }: { onBack: () => void }) {
   return (
     <GameShell gameId="baccarat" onBack={onBack}>
       <section className="stage stage-baccarat">
-        <div className="stage-meta">
-          <span>8 колод · Punto Banco</span>
-          <span className="stage-meta-accent">
-            {round ? resultLabel : "выбери исход"}
-          </span>
-        </div>
-        {renderHand("банкир", round?.banker ?? [], round?.bankerTotal ?? 0, "is-banker")}
-        <div className="bac-center">
-          <span>BACCARAT</span>
-        </div>
-        {renderHand("игрок", round?.player ?? [], round?.playerTotal ?? 0, "is-player")}
+        {renderHand("банкир", round?.banker ?? [], round?.bankerTotal ?? 0, "banker")}
+
         {outcome ? (
           <OutcomeBanner
             compact
@@ -104,11 +100,9 @@ export function BaccaratGame({ onBack }: { onBack: () => void }) {
             }
             subtitle={`${resultLabel}${round?.natural ? " · натурал" : ""}`}
           />
-        ) : (
-          <p className="stage-hint">
-            Игрок платит 1:1, Банкир 0.95:1, Ничья 8:1. При ничьей ставки на Игрока и Банкира возвращаются.
-          </p>
-        )}
+        ) : null}
+
+        {renderHand("игрок", round?.player ?? [], round?.playerTotal ?? 0, "player")}
       </section>
 
       <BetDock>
@@ -131,8 +125,12 @@ export function BaccaratGame({ onBack }: { onBack: () => void }) {
         </div>
         <div className="dock-row">
           <StakePicker stake={stake} onChange={setStake} />
-          <ActionButton onClick={deal} hint={`ставка ${stake} · ${BET_OPTIONS.find((item) => item.value === bet)?.title.toLowerCase()}`}>
-            {phase === "done" ? "Ещё раз" : "Раздать"}
+          <ActionButton
+            onClick={() => void deal()}
+            disabled={busy}
+            hint={`ставка ${stake} · ${BET_OPTIONS.find((item) => item.value === bet)?.title.toLowerCase()}`}
+          >
+            {busy ? "Раздаём…" : phase === "done" ? "Ещё раз" : "Раздать"}
           </ActionButton>
         </div>
       </BetDock>

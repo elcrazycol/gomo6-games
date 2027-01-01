@@ -15,8 +15,7 @@ export function Profile({ onOpenGame }: { onOpenGame: (gameId: GameId) => void }
     totalStake,
     totalPayout,
     net,
-    topUpDemo,
-    resetDemo,
+    openWallet,
   } = useGameStore();
 
   const favorites = useMemo(() => {
@@ -49,9 +48,6 @@ export function Profile({ onOpenGame }: { onOpenGame: (gameId: GameId) => void }
           <h1>{identity.displayName}</h1>
           <span>@{identity.username} · {formatInt(balance)} {plural(balance, ["дропс", "дропса", "дропсов"])}</span>
         </div>
-        <button type="button" className="profile-reset" onClick={resetDemo} aria-label="Сбросить">
-          <Icon name="refresh" size={16} />
-        </button>
       </section>
 
       <section className="stats-strip">
@@ -137,9 +133,12 @@ export function Profile({ onOpenGame }: { onOpenGame: (gameId: GameId) => void }
       </section>
 
       <section className="profile-foot">
-        <button type="button" className="profile-topup" onClick={() => topUpDemo()}>
+        <button type="button" className="profile-topup" onClick={() => openWallet("topup")}>
           <Icon name="plus" size={15} />
-          Пополнить на {formatDrops(1000)}
+          Пополнить
+        </button>
+        <button type="button" className="profile-withdraw" onClick={() => openWallet("withdraw")}>
+          Вывести
         </button>
       </section>
     </main>

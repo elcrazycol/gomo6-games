@@ -18,6 +18,19 @@ export interface LedgerConfig {
   adminIds: string[];
 }
 
+export interface WebAppConfig {
+  /** Local HTTP port for the Mini App API (proxied by nginx). */
+  port: number;
+  /** Public Web App origin used to validate initData `aud`. Empty disables the check. */
+  origin: string;
+  /** Public Web App URL configured as the bot's menu button. */
+  url: string;
+  /** JSON file for balances, profile stats and payment history. */
+  dataPath: string;
+  /** Local-only preview mode (no initData required, demo balance/topup). */
+  demo: boolean;
+}
+
 export interface GamesConfig {
   token: string;
   baseUrl: string;
@@ -27,6 +40,8 @@ export interface GamesConfig {
   rtp: number;
   donate: DonateConfig;
   ledger: LedgerConfig;
+  /** Mini App API/runtime settings; defaults are applied when omitted. */
+  webapp?: WebAppConfig;
   /** JSON file persisting pending payment requests across restarts. */
   paymentsStorePath?: string;
 }
@@ -162,6 +177,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GamesConfig {
   const baseUrl = (env.GOMO6_BASE_URL ?? env.GOMO6_API_BASE ?? "http://localhost:8080")
     .trim()
     .replace(/\/+$/, "");
+  const webappPortRaw = Number.parseInt(env.WEBAPP_PORT ?? "3000", 10);
   return {
     token,
     baseUrl,
@@ -170,6 +186,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GamesConfig {
     rtp: parseRtp(env.GAME_RTP),
     donate: parseDonateConfig(env),
     ledger: parseLedgerConfig(env),
+    webapp: {
+      port: Number.isFinite(webappPortRaw) && webappPortRaw > 0 ? webappPortRaw : 3000,
+      origin:
+        env.WEBAPP_ORIGIN !== undefined
+          ? env.WEBAPP_ORIGIN.trim().replace(/\/+$/, "")
+          : "https://g6-games.wtfchan.lol",
+      url: (env.WEBAPP_URL ?? "https://g6-games.wtfchan.lol/").trim() || "https://g6-games.wtfchan.lol/",
+      dataPath: (env.WEBAPP_DATA_PATH ?? "data/webapp.json").trim() || "data/webapp.json",
+      demo: env.WEBAPP_DEMO === "1" || env.WEBAPP_DEMO === "true",
+    },
     paymentsStorePath:
       (env.PAYMENTS_STORE_PATH ?? "data/payments.json").trim() || "data/payments.json",
   };

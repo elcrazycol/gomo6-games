@@ -19,6 +19,9 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5199,
     strictPort: true,
+    proxy: {
+      "/api": "http://127.0.0.1:3100",
+    },
     fs: {
       allow: [path.resolve(root, "..")],
     },

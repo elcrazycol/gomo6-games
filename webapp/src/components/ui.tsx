@@ -125,7 +125,7 @@ export function BalanceBadge({
             haptic("tap");
             onTopUp();
           }}
-          aria-label="Пополнить демо-баланс"
+          aria-label="Пополнить баланс"
         >
           <Icon name="plus" size={13} />
         </button>

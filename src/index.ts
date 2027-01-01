@@ -16,6 +16,8 @@ import { PlinkoController } from "./games/plinko/controller";
 import { PokerController } from "./games/poker/controller";
 import { TowerController } from "./games/tower/controller";
 import { ProfileController } from "./profile/controller";
+import { createWebAppServer, listenWebAppServer } from "./webapp/http";
+import { resolveWebAppConfig, WebAppService } from "./webapp/service";
 
 loadEnvFile();
 
@@ -29,6 +31,7 @@ function readConfig(): GamesConfig {
 }
 
 const config = readConfig();
+const webappConfig = resolveWebAppConfig(config);
 
 const bot = new Bot({
   token: config.token,
@@ -54,6 +57,7 @@ const donate = new DonateController(
   new JsonDonateStore(config.donate.storePath),
 );
 const profile = new ProfileController(bot, config, ledger);
+const webapp = new WebAppService(bot, config, ledger);
 
 bot.on("error", (err) => {
   console.error("[games] error:", (err as Error).message);
@@ -83,6 +87,7 @@ const KNOWN_COMMANDS = new Set([
   "donat",
   "profile",
   "pnl",
+  "app",
 ]);
 
 // Gomo6/Telegram inline keyboards allow at most 10 rows, so the main menu
@@ -108,6 +113,7 @@ const menuRows: InlineKeyboardMarkup["inline_keyboard"] = [
     { text: "Краш", callback_data: "menu:crash" },
     { text: "Бакара", callback_data: "menu:baccarat" },
   ],
+  [{ text: "Открыть приложение", web_app: { url: webappConfig.url } }],
   [{ text: "Профиль", callback_data: "menu:profile" }],
 ];
 
@@ -172,6 +178,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
       "/donate — банк донатов: доля, проценты и вывод",
       "/donate 50 — пополнить банк на свою сумму",
       "/pnl — PnL и фактический RTP по играм",
+      "/app — открыть мини-приложение G6 Games",
       "/games — меню игр",
       "/rules — правила игр",
       "/help — эта справка",
@@ -447,6 +454,18 @@ bot.command("games", async (ctx: MessageContext) => {
   await sendMenu(ctx.chatId, ctx.messageId);
 });
 
+bot.command("app", async (ctx: MessageContext) => {
+  await bot.sendMessage({
+    chat_id: ctx.chatId,
+    text: "<b>G6 Games</b>\nИгры на дропсы в мини-приложении.",
+    parse_mode: "HTML",
+    reply_to_message_id: ctx.messageId,
+    reply_markup: {
+      inline_keyboard: [[{ text: "Открыть приложение", web_app: { url: webappConfig.url } }]],
+    },
+  });
+});
+
 bot.command("help", async (ctx: MessageContext) => {
   await sendHelp(ctx.chatId, ctx.messageId);
 });
@@ -631,6 +650,14 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
   }
 });
 
+bot.on("drops_payment", async (ctx) => {
+  try {
+    await webapp.handleDropsPayment(ctx.payment);
+  } catch (err) {
+    console.error("[webapp] drops_payment failed:", (err as Error).message);
+  }
+});
+
 bot.on("update", async (update: Update) => {
   for (const controller of [blackjack, hilo, dice, poker, mines, tower, plinko, limbo, crash, baccarat, donate]) {
     try {
@@ -651,6 +678,26 @@ bot.on("message", async (ctx: MessageContext) => {
 });
 
 async function bootstrap(): Promise<void> {
+  try {
+    const apiServer = createWebAppServer(webapp);
+    const apiPort = await listenWebAppServer(apiServer, webappConfig.port);
+    console.log(`[webapp] API listening on 127.0.0.1:${apiPort}`);
+  } catch (err) {
+    console.error("[webapp] failed to start API server:", (err as Error).message);
+  }
+
+  try {
+    await bot.setChatMenuButton({
+      menu_button: {
+        type: "web_app",
+        text: "Игры",
+        web_app: { url: webappConfig.url },
+      },
+    });
+  } catch (err) {
+    console.warn("[games] setChatMenuButton failed:", (err as Error).message);
+  }
+
   try {
     await bot.setMyName({ name: "Gomo6 Games" });
     await bot.setMyShortDescription({
@@ -673,6 +720,7 @@ async function bootstrap(): Promise<void> {
         { command: "limbo", description: "Играть в Лимбо (Limbo)" },
         { command: "crash", description: "Играть в Краш (Crash)" },
         { command: "baccarat", description: "Играть в бакару (Punto Banco)" },
+        { command: "app", description: "Открыть мини-приложение G6 Games" },
         { command: "profile", description: "Профиль и статистика по играм" },
         { command: "donate", description: "Банк донатов: доля, проценты, вывод" },
         { command: "pnl", description: "PnL и фактический RTP по играм" },

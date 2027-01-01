@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { BottomNav } from "@/components/Navigation";
+import { AppHeader } from "@/components/AppHeader";
+import { WalletSheet } from "@/components/WalletSheet";
+import { useGameStore } from "@/state/store";
 import { GAME_BY_ID, type GameId } from "@/data/games";
 import { Lobby } from "@/screens/Lobby";
 import { Profile } from "@/screens/Profile";
@@ -33,6 +36,7 @@ function hashForView(view: AppView): string {
 
 export default function App() {
   const [view, setView] = useState<AppView>(() => viewFromHash());
+  const { ready, error, refresh } = useGameStore();
 
   useEffect(() => {
     const onHash = () => setView(viewFromHash());
@@ -53,40 +57,80 @@ export default function App() {
     window.scrollTo({ top: 0 });
   };
 
+  if (!ready) {
+    return (
+      <div className="app-state">
+        <div className="app-state-card">
+          <strong>{error ? "Не удалось подключиться" : "Загрузка"}</strong>
+          {error ? <p>{error}</p> : null}
+          {error ? (
+            <button type="button" className="app-state-button" onClick={() => void refresh()}>
+              Повторить
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
   if (view.type === "game") {
     const onBack = () => navigate({ type: "lobby" });
+    let screen = <CrashGame onBack={onBack} />;
     switch (view.gameId) {
       case "crash":
-        return <CrashGame onBack={onBack} />;
+        screen = <CrashGame onBack={onBack} />;
+        break;
       case "plinko":
-        return <PlinkoGame onBack={onBack} />;
+        screen = <PlinkoGame onBack={onBack} />;
+        break;
       case "mines":
-        return <MinesGame onBack={onBack} />;
+        screen = <MinesGame onBack={onBack} />;
+        break;
       case "tower":
-        return <TowerGame onBack={onBack} />;
+        screen = <TowerGame onBack={onBack} />;
+        break;
       case "limbo":
-        return <LimboGame onBack={onBack} />;
+        screen = <LimboGame onBack={onBack} />;
+        break;
       case "dice":
-        return <DiceGame onBack={onBack} />;
+        screen = <DiceGame onBack={onBack} />;
+        break;
       case "hilo":
-        return <HiLoGame onBack={onBack} />;
+        screen = <HiLoGame onBack={onBack} />;
+        break;
       case "blackjack":
-        return <BlackjackGame onBack={onBack} />;
+        screen = <BlackjackGame onBack={onBack} />;
+        break;
       case "poker":
-        return <PokerGame onBack={onBack} />;
+        screen = <PokerGame onBack={onBack} />;
+        break;
       case "baccarat":
-        return <BaccaratGame onBack={onBack} />;
+        screen = <BaccaratGame onBack={onBack} />;
+        break;
     }
+    return (
+      <>
+        {screen}
+        <WalletSheet />
+      </>
+    );
   }
 
   return (
-    <div className={`app-shell ${view.type === "profile" ? "is-profile" : ""}`}>
-      {view.type === "lobby" ? (
-        <Lobby onOpenGame={(gameId) => navigate({ type: "game", gameId })} />
-      ) : (
-        <Profile onOpenGame={(gameId) => navigate({ type: "game", gameId })} />
-      )}
-      <BottomNav view={view} onNavigate={navigate} />
-    </div>
+    <>
+      <div className={`app-shell ${view.type === "profile" ? "is-profile" : ""}`}>
+        <AppHeader
+          onOpenProfile={() => navigate({ type: "profile" })}
+          showAvatar={view.type === "lobby"}
+        />
+        {view.type === "lobby" ? (
+          <Lobby onOpenGame={(gameId) => navigate({ type: "game", gameId })} />
+        ) : (
+          <Profile onOpenGame={(gameId) => navigate({ type: "game", gameId })} />
+        )}
+        <BottomNav view={view} onNavigate={navigate} />
+      </div>
+      <WalletSheet />
+    </>
   );
 }

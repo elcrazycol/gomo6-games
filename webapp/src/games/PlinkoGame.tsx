@@ -3,20 +3,15 @@ import {
   PLINKO_BUCKETS,
   PLINKO_RISKS,
   PLINKO_ROWS,
-  generatePlinkoPath,
-  pathBucket,
-  plinkoMultiplier,
-  plinkoPayout,
   rightsAfter,
   type PlinkoRisk,
 } from "@engine/plinko/engine";
 import { BetDock, GameShell } from "@/components/GameShell";
 import { ActionButton, OutcomeBanner, Segmented, StakePicker } from "@/components/ui";
-import { RTP } from "@/data/games";
-import { formatMult, formatSigned, formatSignedDrops } from "@/lib/format";
+import { api, errorMessage } from "@/lib/api";
+import { formatMult, formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
 import { useGameStore } from "@/state/store";
-import { useAbandonGuard } from "@/state/useAbandonGuard";
 
 const VIEW_W = 360;
 const VIEW_H = 300;
@@ -25,10 +20,31 @@ const PITCH = 25;
 const BUCKET_Y = 244;
 const BUCKET_H = 34;
 const BUCKET_W = 23;
+const BALL_COUNTS = [1, 5, 10, 25, 50] as const;
+type BallCount = (typeof BALL_COUNTS)[number];
+const DROP_DURATION = 1250;
+const DROP_SPREAD = 320;
 
 interface BallPos {
   x: number;
   y: number;
+}
+
+interface ActiveBall {
+  id: number;
+  path: number[];
+  bucket: number;
+  mult: number;
+  payout: number;
+  delay: number;
+  landed: boolean;
+  x: number;
+  y: number;
+}
+
+interface PlinkoOutcome {
+  totalStake: number;
+  payout: number;
 }
 
 function stepPosition(steps: number[], step: number): BallPos {
@@ -41,18 +57,17 @@ function stepPosition(steps: number[], step: number): BallPos {
 }
 
 export function PlinkoGame({ onBack }: { onBack: () => void }) {
-  const { beginRound, settleRound } = useGameStore();
-  const guard = useAbandonGuard("plinko");
+  const { refresh } = useGameStore();
   const [stake, setStake] = useState(10);
   const [risk, setRisk] = useState<PlinkoRisk>("medium");
+  const [ballCount, setBallCount] = useState<BallCount>(1);
   const [phase, setPhase] = useState<"idle" | "dropping" | "done">("idle");
-  const [steps, setSteps] = useState<number[]>([]);
-  const [ballPos, setBallPos] = useState<BallPos>({ x: CENTER_X, y: 8 });
-  const [bucket, setBucket] = useState<number | null>(null);
-  const [outcome, setOutcome] = useState<{ multiplier: number; payout: number; bucket: number } | null>(null);
+  const [balls, setBalls] = useState<ActiveBall[]>([]);
+  const [outcome, setOutcome] = useState<PlinkoOutcome | null>(null);
   const [history, setHistory] = useState<number[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const rafRef = useRef<number | null>(null);
+  const idRef = useRef(1);
 
   useEffect(() => {
     return () => {
@@ -60,68 +75,90 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
     };
   }, []);
 
-  const riskPreset = useMemo(() => PLINKO_RISKS.find((item) => item.key === risk) ?? PLINKO_RISKS[1], [risk]);
+  const riskPreset = useMemo(
+    () => PLINKO_RISKS.find((item) => item.key === risk) ?? PLINKO_RISKS[1],
+    [risk],
+  );
   const multipliers = riskPreset.multipliers;
-  const activeMultiplier = bucket !== null ? plinkoMultiplier(risk, bucket, RTP) : null;
 
-  const play = () => {
+  const play = async () => {
     if (phase === "dropping") return;
-    if (!beginRound(stake)) {
-      setMessage("Не хватает дропсов — пополни демо-баланс.");
-      return;
-    }
-    guard.markActive(stake);
+    const previousPhase = phase;
     setMessage(null);
     setOutcome(null);
-    setBucket(null);
     setPhase("dropping");
-    const path = generatePlinkoPath();
-    const finalBucket = pathBucket(path);
-    const mult = plinkoMultiplier(risk, finalBucket, RTP);
-    const payout = plinkoPayout(stake, risk, finalBucket, RTP);
-    setSteps(path);
-    setBallPos(stepPosition(path, 0));
+    let res: {
+      balls: Array<{ path: number[]; bucket: number; mult: number; payout: number }>;
+      totalStake: number;
+      totalPayout: number;
+      balance: number;
+    };
+    try {
+      res = await api("/plinko/drop", { stake, risk, count: ballCount });
+    } catch (err) {
+      setMessage(errorMessage(err));
+      setPhase(previousPhase);
+      return;
+    }
+    void refresh();
+    const count = res.balls.length;
+    const prepared: ActiveBall[] = res.balls.map((ball, index) => {
+      const start = stepPosition(ball.path, 0);
+      return {
+        id: idRef.current++,
+        path: ball.path,
+        bucket: ball.bucket,
+        mult: ball.mult,
+        payout: ball.payout,
+        delay: count > 1 ? (index / count) * DROP_SPREAD : 0,
+        landed: false,
+        x: start.x,
+        y: start.y,
+      };
+    });
+    const totalStake = res.totalStake;
+    const totalPayout = res.totalPayout;
+    setBalls(prepared);
+
     const started = performance.now();
-    const duration = 1250;
     const frame = (now: number) => {
-      const p = Math.min(1, (now - started) / duration);
-      const eased = p;
-      const floatStep = eased * PLINKO_ROWS;
-      const low = Math.floor(floatStep);
-      const high = Math.min(PLINKO_ROWS, low + 1);
-      const mix = floatStep - low;
-      const a = stepPosition(path, low);
-      const b = stepPosition(path, high);
-      setBallPos({ x: a.x + (b.x - a.x) * mix, y: a.y + (b.y - a.y) * mix });
-      if (p < 1) {
+      let anyFlying = false;
+      const next = prepared.map((ball) => {
+        const p = Math.max(0, Math.min(1, (now - started - ball.delay) / DROP_DURATION));
+        if (p < 1) anyFlying = true;
+        const floatStep = p * PLINKO_ROWS;
+        const low = Math.floor(floatStep);
+        const high = Math.min(PLINKO_ROWS, low + 1);
+        const mix = floatStep - low;
+        const a = stepPosition(ball.path, low);
+        const b = stepPosition(ball.path, high);
+        return {
+          ...ball,
+          x: a.x + (b.x - a.x) * mix,
+          y: a.y + (b.y - a.y) * mix,
+          landed: p >= 1,
+        };
+      });
+      setBalls(next);
+      if (anyFlying) {
         rafRef.current = requestAnimationFrame(frame);
         return;
       }
       rafRef.current = null;
-      setBallPos(stepPosition(path, PLINKO_ROWS));
-      setBucket(finalBucket);
       setPhase("done");
-      setOutcome({ multiplier: mult, payout, bucket: finalBucket });
-      setHistory((prev) => [mult, ...prev].slice(0, 8));
-      guard.clearActive();
-      settleRound("plinko", stake, payout, {
-        multiplier: mult,
-        detail: `корзина ${finalBucket + 1} · ${riskPreset.label.toLowerCase()} риск`,
-      });
-      haptic(mult >= 1 ? "success" : "error");
+      setOutcome({ totalStake, payout: totalPayout });
+      const mults = prepared.map((ball) => ball.mult);
+      setHistory((prev) => [...mults, ...prev].slice(0, 8));
+      haptic(totalPayout >= totalStake ? "success" : "error");
     };
     rafRef.current = requestAnimationFrame(frame);
   };
 
-  const win = outcome ? outcome.payout > stake : false;
+  const hitBuckets = new Set(phase === "done" ? balls.map((ball) => ball.bucket) : []);
 
   return (
     <GameShell gameId="plinko" onBack={onBack}>
       <section className="stage stage-plinko">
-        <div className="stage-meta">
-          <span>12 рядов · 13 корзин</span>
-          <span className="stage-meta-accent">{riskPreset.label} риск</span>
-        </div>
         {history.length > 0 ? (
           <div className="plinko-history">
             {history.map((item, index) => (
@@ -148,13 +185,12 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
               const mult = multipliers[index] ?? 0;
               const cx = CENTER_X + (index - PLINKO_ROWS / 2) * PITCH;
               const x = cx - BUCKET_W / 2;
-              const isWinner = phase === "done" && bucket === index;
-              const fill =
-                mult >= 5 ? "#0071E3" : mult >= 1 ? "#E8F1FF" : "#F2F2F5";
+              const isHit = hitBuckets.has(index);
+              const fill = mult >= 5 ? "#0071E3" : mult >= 1 ? "#E8F1FF" : "#F2F2F5";
               const text = mult >= 5 ? "#FFFFFF" : mult >= 1 ? "#0071E3" : "#8E8E93";
               const label = `${Math.round(mult * 100) / 100}×`;
               return (
-                <g key={index} className={isWinner ? "plinko-bucket-win" : ""}>
+                <g key={index} className={isHit ? "plinko-bucket-win" : ""}>
                   <rect
                     x={x}
                     y={BUCKET_Y}
@@ -162,8 +198,8 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
                     height={BUCKET_H}
                     rx={4}
                     fill={fill}
-                    stroke={isWinner ? "#1D1D1F" : "transparent"}
-                    strokeWidth={isWinner ? 1.5 : 0}
+                    stroke={isHit ? "#1D1D1F" : "transparent"}
+                    strokeWidth={isHit ? 1.5 : 0}
                   />
                   <text
                     x={cx}
@@ -178,33 +214,26 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
                 </g>
               );
             })}
-            {steps.length === PLINKO_ROWS ? (
-              <>
-                {(() => {
-                  const currentStep = Math.max(0, Math.min(PLINKO_ROWS, Math.round((ballPos.y - 8) / 19.6)));
-                  return Array.from({ length: currentStep }, (_, i) => {
-                    const p = stepPosition(steps, i);
-                    return <circle key={i} cx={p.x} cy={p.y} r={1.6} fill="#0071E3" opacity={0.25} />;
-                  });
-                })()}
-                <circle cx={ballPos.x} cy={ballPos.y} r={5.5} fill="#0071E3" />
-                <circle cx={ballPos.x} cy={ballPos.y} r={2.4} fill="#FFFFFF" />
-              </>
-            ) : null}
+            {balls.filter((ball) => !ball.landed).map((ball) => (
+              <g key={ball.id}>
+                <circle cx={ball.x} cy={ball.y} r={5.8} fill="#0071E3" />
+                <circle cx={ball.x - 1.7} cy={ball.y - 1.8} r={1.7} fill="#FFFFFF" opacity={0.88} />
+              </g>
+            ))}
           </svg>
         </div>
         {outcome ? (
           <OutcomeBanner
-            tone={win ? "win" : "lose"}
-            title={
-              win
-                ? formatSignedDrops(outcome.payout - stake)
-                : formatSignedDrops(outcome.payout - stake)
+            tone={
+              outcome.payout > outcome.totalStake
+                ? "win"
+                : outcome.payout < outcome.totalStake
+                  ? "lose"
+                  : "neutral"
             }
-            subtitle={`×${outcome.multiplier.toFixed(2)} · корзина ${outcome.bucket + 1} из 13`}
+            title={formatSignedDrops(outcome.payout - outcome.totalStake)}
+            subtitle={`${ballCount} · ${riskPreset.label.toLowerCase()} риск`}
           />
-        ) : activeMultiplier && phase === "dropping" ? (
-          <div className="plinko-dropping">шарик в пути…</div>
         ) : null}
       </section>
 
@@ -224,14 +253,34 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
             ),
           }))}
         />
+        <Segmented
+          value={String(ballCount)}
+          onChange={(value) => setBallCount(Number(value) as BallCount)}
+          disabled={phase === "dropping"}
+          options={BALL_COUNTS.map((count) => ({
+            value: String(count),
+            label: (
+              <>
+                <span>{count}</span>
+                <em>{count === 1 ? "шарик" : "шариков"}</em>
+              </>
+            ),
+          }))}
+        />
         <div className="dock-row">
           <StakePicker stake={stake} onChange={setStake} disabled={phase === "dropping"} />
           <ActionButton
-            onClick={play}
+            onClick={() => void play()}
             disabled={phase === "dropping"}
             hint={`риск ${riskPreset.label.toLowerCase()}`}
           >
-            {phase === "dropping" ? "Шарик катится…" : phase === "done" ? "Ещё раз" : "Уронить шарик"}
+            {phase === "dropping"
+              ? "Летят…"
+              : phase === "done"
+                ? "Ещё раз"
+                : ballCount === 1
+                  ? "Уронить шарик"
+                  : `Уронить ${ballCount}`}
           </ActionButton>
         </div>
       </BetDock>

@@ -14,7 +14,7 @@ export function GameShell({
   children: ReactNode;
 }) {
   const meta = GAME_BY_ID[gameId];
-  const { balance, topUpDemo } = useGameStore();
+  const { balance, openWallet } = useGameStore();
   return (
     <div className={`game-screen game-${gameId}`} style={{ ["--game-accent" as string]: meta.accent }}>
       <header className="game-header">
@@ -25,7 +25,7 @@ export function GameShell({
           <span>{meta.kicker}</span>
           <h2>{meta.title}</h2>
         </div>
-        <BalanceBadge balance={balance} onTopUp={() => topUpDemo()} compact />
+        <BalanceBadge balance={balance} onTopUp={() => openWallet("topup")} compact />
       </header>
       <div className="game-content">{children}</div>
     </div>

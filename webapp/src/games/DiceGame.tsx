@@ -3,17 +3,16 @@ import {
   getDiceOdds,
   resolveDiceChoice,
   rollDice,
-  settleDice,
   type DiceChoice,
   type DiceSettlement,
 } from "@engine/dice/engine";
 import { BetDock, GameShell } from "@/components/GameShell";
 import { ActionButton, OutcomeBanner, Segmented, StakePicker } from "@/components/ui";
 import { RTP } from "@/data/games";
-import { formatMult, formatSigned, formatSignedDrops } from "@/lib/format";
+import { api, errorMessage } from "@/lib/api";
+import { formatMult, formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
 import { useGameStore } from "@/state/store";
-import { useAbandonGuard } from "@/state/useAbandonGuard";
 
 const DOTS: Record<number, number[]> = {
   1: [4],
@@ -38,8 +37,7 @@ function Die({ value, rolling, tilt }: { value: number; rolling: boolean; tilt: 
 }
 
 export function DiceGame({ onBack }: { onBack: () => void }) {
-  const { beginRound, settleRound } = useGameStore();
-  const guard = useAbandonGuard("dice");
+  const { refresh } = useGameStore();
   const odds = useMemo(() => getDiceOdds(RTP), []);
   const [stake, setStake] = useState(10);
   const [choice, setChoice] = useState<DiceChoice>("low");
@@ -55,16 +53,25 @@ export function DiceGame({ onBack }: { onBack: () => void }) {
     };
   }, []);
 
-  const play = () => {
+  const play = async () => {
     if (phase === "rolling") return;
-    if (!beginRound(stake)) {
-      setMessage("Не хватает дропсов — пополни демо-баланс.");
-      return;
-    }
-    guard.markActive(stake);
+    const previousPhase = phase;
     setMessage(null);
     setOutcome(null);
     setPhase("rolling");
+    let result: { dice: [number, number]; outcome: DiceSettlement; balance: number };
+    try {
+      result = await api<{ dice: [number, number]; outcome: DiceSettlement; balance: number }>(
+        "/dice/roll",
+        { stake, choice },
+      );
+    } catch (err) {
+      setMessage(errorMessage(err));
+      setPhase(previousPhase);
+      return;
+    }
+    void refresh();
+    if (timerRef.current !== null) window.clearInterval(timerRef.current);
     let ticks = 0;
     timerRef.current = window.setInterval(() => {
       ticks++;
@@ -73,17 +80,10 @@ export function DiceGame({ onBack }: { onBack: () => void }) {
       if (ticks >= 8) {
         if (timerRef.current !== null) window.clearInterval(timerRef.current);
         timerRef.current = null;
-        const finalDice = rollDice();
-        setDice(finalDice);
-        const settlement = settleDice(choice, finalDice, stake, RTP);
-        guard.clearActive();
-        settleRound("dice", stake, settlement.payout, {
-          multiplier: settlement.multiplier,
-          detail: `${finalDice[0]} + ${finalDice[1]} = ${settlement.sum}`,
-        });
-        setOutcome(settlement);
+        setDice(result.dice);
+        setOutcome(result.outcome);
         setPhase("done");
-        haptic(settlement.won ? "success" : "error");
+        haptic(result.outcome.won ? "success" : "error");
       }
     }, 55);
   };

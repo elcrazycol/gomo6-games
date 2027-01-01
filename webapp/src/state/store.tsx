@@ -4,15 +4,12 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { GAME_BY_ID, type GameId } from "@/data/games";
+import { api, errorMessage } from "@/lib/api";
 import { getGomoUser, isInsideGomo } from "@/lib/gomo";
-
-const STORAGE_KEY = "g6_games_web_demo_v3";
-const START_BALANCE = 1000;
 
 export interface GameStat {
   games: number;
@@ -30,17 +27,34 @@ export interface HistoryEntry {
   at: number;
 }
 
-interface PersistedState {
-  balance: number;
-  stats: Partial<Record<GameId, GameStat>>;
-  history: HistoryEntry[];
-}
-
 export interface Identity {
   displayName: string;
   username: string;
   avatarUrl?: string | null;
   insideGomo: boolean;
+}
+
+export type WalletMode = "topup" | "withdraw";
+
+interface MeResponse {
+  user: {
+    id: string;
+    username: string | null;
+    displayName: string;
+    avatarUrl: string | null;
+  };
+  balance: number;
+  stats: Record<string, { games: number; stake: number; payout: number }>;
+  history: Array<{
+    id: string;
+    game: string;
+    stake: number;
+    payout: number;
+    multiplier?: number;
+    detail?: string;
+    at: number;
+  }>;
+  demo?: boolean;
 }
 
 interface GameStoreValue {
@@ -53,184 +67,147 @@ interface GameStoreValue {
   totalPayout: number;
   net: number;
   rtp: number | null;
-  beginRound: (stake: number) => boolean;
-  settleRound: (
-    gameId: GameId,
-    stake: number,
-    payout: number,
-    options?: { multiplier?: number; detail?: string },
-  ) => void;
-  topUpDemo: (amount?: number) => void;
-  resetDemo: () => void;
+  loading: boolean;
+  ready: boolean;
+  error: string | null;
+  refresh: () => Promise<void>;
+  walletMode: WalletMode | null;
+  openWallet: (mode: WalletMode) => void;
+  closeWallet: () => void;
 }
 
 const GameStoreContext = createContext<GameStoreValue | null>(null);
 
-function loadState(): PersistedState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) throw new Error("empty");
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    if (!parsed || typeof parsed.balance !== "number" || !Number.isFinite(parsed.balance)) {
-      throw new Error("bad state");
-    }
-    const stats: Partial<Record<GameId, GameStat>> = {};
-    if (parsed.stats && typeof parsed.stats === "object") {
-      for (const [key, value] of Object.entries(parsed.stats)) {
-        if (!(key in GAME_BY_ID) || !value || typeof value !== "object") continue;
-        const rawStat = value as Partial<GameStat>;
-        stats[key as GameId] = {
-          games: Math.max(0, Number(rawStat.games) || 0),
-          stake: Math.max(0, Number(rawStat.stake) || 0),
-          payout: Math.max(0, Number(rawStat.payout) || 0),
-        };
-      }
-    }
-    const history = Array.isArray(parsed.history)
-      ? parsed.history
-          .filter(
-            (entry): entry is HistoryEntry =>
-              Boolean(entry) &&
-              typeof entry === "object" &&
-              typeof (entry as HistoryEntry).game === "string" &&
-              (entry as HistoryEntry).game in GAME_BY_ID,
-          )
-          .slice(0, 60)
-      : [];
-    return { balance: Math.max(0, Math.floor(parsed.balance)), stats, history };
-  } catch {
-    return { balance: START_BALANCE, stats: {}, history: [] };
-  }
+const EMPTY_STATS: Partial<Record<GameId, GameStat>> = {};
+
+function fallbackIdentity(): Identity {
+  const gomoUser = getGomoUser();
+  const username = gomoUser?.username ?? "player";
+  return {
+    displayName:
+      [gomoUser?.first_name, gomoUser?.last_name].filter(Boolean).join(" ") ||
+      (gomoUser?.username ? `@${gomoUser.username}` : "Игрок"),
+    username,
+    avatarUrl: gomoUser?.photo_url ?? null,
+    insideGomo: isInsideGomo(),
+  };
 }
 
-function persist(state: PersistedState): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    /* storage may be unavailable */
+function parseMe(me: MeResponse): {
+  balance: number;
+  stats: Partial<Record<GameId, GameStat>>;
+  history: HistoryEntry[];
+  identity: Identity;
+} {
+  const stats: Partial<Record<GameId, GameStat>> = {};
+  for (const [key, value] of Object.entries(me.stats ?? {})) {
+    if (!(key in GAME_BY_ID) || !value) continue;
+    stats[key as GameId] = {
+      games: Math.max(0, Math.floor(Number(value.games) || 0)),
+      stake: Math.max(0, Number(value.stake) || 0),
+      payout: Math.max(0, Number(value.payout) || 0),
+    };
   }
-}
-
-function makeRoundId(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const history: HistoryEntry[] = (me.history ?? [])
+    .filter((entry) => entry && typeof entry.game === "string" && entry.game in GAME_BY_ID)
+    .map((entry) => ({
+      id: String(entry.id),
+      game: entry.game as GameId,
+      stake: Math.max(0, Math.floor(Number(entry.stake) || 0)),
+      payout: Math.max(0, Math.floor(Number(entry.payout) || 0)),
+      multiplier:
+        entry.multiplier === undefined ? undefined : Number(entry.multiplier) || 0,
+      detail: entry.detail,
+      at: Number(entry.at) || Date.now(),
+    }));
+  return {
+    balance: Math.max(0, Math.floor(Number(me.balance) || 0)),
+    stats,
+    history,
+    identity: {
+      displayName: me.user.displayName || "Игрок",
+      username: me.user.username ?? "player",
+      avatarUrl: me.user.avatarUrl ?? null,
+      insideGomo: isInsideGomo(),
+    },
+  };
 }
 
 export function GameStoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<PersistedState>(() => loadState());
-  const [identity, setIdentity] = useState<Identity>(() => {
-    const gomoUser = getGomoUser();
-    const username = gomoUser?.username ?? "guest";
-    const displayName =
-      [gomoUser?.first_name, gomoUser?.last_name].filter(Boolean).join(" ") ||
-      (gomoUser?.username ? `@${gomoUser.username}` : "Гость");
-    return {
-      displayName,
-      username,
-      avatarUrl: gomoUser?.photo_url ?? null,
-      insideGomo: isInsideGomo(),
+  const [balance, setBalance] = useState(0);
+  const [stats, setStats] = useState<Partial<Record<GameId, GameStat>>>(EMPTY_STATS);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [identity, setIdentity] = useState<Identity>(() => fallbackIdentity());
+  const [loading, setLoading] = useState(true);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [walletMode, setWalletMode] = useState<WalletMode | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const me = await api<MeResponse>("/me");
+      const parsed = parseMe(me);
+      setBalance(parsed.balance);
+      setStats(parsed.stats);
+      setHistory(parsed.history);
+      setIdentity(parsed.identity);
+      setReady(true);
+      setError(null);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
     };
-  });
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
 
-  const stateRef = useRef(state);
-  stateRef.current = state;
-
-  useEffect(() => {
-    persist(state);
-  }, [state]);
-
-  // When Gomo6 SDK finishes hydrating, re-read the user identity.
-  useEffect(() => {
-    const gomoUser = getGomoUser();
-    if (!gomoUser) return;
-    const username = gomoUser.username ?? "player";
-    setIdentity({
-      displayName:
-        [gomoUser.first_name, gomoUser.last_name].filter(Boolean).join(" ") ||
-        `@${username}`,
-      username,
-      avatarUrl: gomoUser.photo_url ?? null,
-      insideGomo: isInsideGomo(),
-    });
-  }, []);
-
-  const beginRound = useCallback((stake: number): boolean => {
-    const amount = Math.max(0, Math.floor(stake));
-    if (amount <= 0 || stateRef.current.balance < amount) return false;
-    setState((current) => {
-      if (current.balance < amount) return current;
-      return { ...current, balance: current.balance - amount };
-    });
-    return true;
-  }, []);
-
-  const settleRound = useCallback(
-    (
-      gameId: GameId,
-      stake: number,
-      payout: number,
-      options: { multiplier?: number; detail?: string } = {},
-    ) => {
-      const safeStake = Math.max(0, Math.floor(stake));
-      const safePayout = Math.max(0, Math.floor(payout));
-      setState((current) => {
-        const previous = current.stats[gameId] ?? { games: 0, stake: 0, payout: 0 };
-        const entry: HistoryEntry = {
-          id: makeRoundId(),
-          game: gameId,
-          stake: safeStake,
-          payout: safePayout,
-          multiplier: options.multiplier,
-          detail: options.detail,
-          at: Date.now(),
-        };
-        return {
-          balance: current.balance + safePayout,
-          stats: {
-            ...current.stats,
-            [gameId]: {
-              games: previous.games + 1,
-              stake: previous.stake + safeStake,
-              payout: previous.payout + safePayout,
-            },
-          },
-          history: [entry, ...current.history].slice(0, 60),
-        };
-      });
-    },
-    [],
-  );
-
-  const topUpDemo = useCallback((amount = 1000) => {
-    setState((current) => ({ ...current, balance: current.balance + amount }));
-  }, []);
-
-  const resetDemo = useCallback(() => {
-    setState({ balance: START_BALANCE, stats: {}, history: [] });
-  }, []);
+  const openWallet = useCallback((mode: WalletMode) => setWalletMode(mode), []);
+  const closeWallet = useCallback(() => setWalletMode(null), []);
 
   const value = useMemo<GameStoreValue>(() => {
-    const statsList = Object.values(state.stats).filter(
-      (stat): stat is GameStat => Boolean(stat),
-    );
+    const statsList = Object.values(stats).filter((stat): stat is GameStat => Boolean(stat));
     const totalGames = statsList.reduce((sum, stat) => sum + stat.games, 0);
     const totalStake = statsList.reduce((sum, stat) => sum + stat.stake, 0);
     const totalPayout = statsList.reduce((sum, stat) => sum + stat.payout, 0);
     return {
-      balance: state.balance,
-      stats: state.stats,
-      history: state.history,
+      balance,
+      stats,
+      history,
       identity,
       totalGames,
       totalStake,
       totalPayout,
       net: totalPayout - totalStake,
       rtp: totalStake > 0 ? totalPayout / totalStake : null,
-      beginRound,
-      settleRound,
-      topUpDemo,
-      resetDemo,
+      loading,
+      ready,
+      error,
+      refresh,
+      walletMode,
+      openWallet,
+      closeWallet,
     };
-  }, [state, identity, beginRound, settleRound, topUpDemo, resetDemo]);
+  }, [
+    balance,
+    stats,
+    history,
+    identity,
+    loading,
+    ready,
+    error,
+    refresh,
+    walletMode,
+    openWallet,
+    closeWallet,
+  ]);
 
   return <GameStoreContext.Provider value={value}>{children}</GameStoreContext.Provider>;
 }

@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  crashMultiplierAt,
-  crashPayout,
-  crashPoint,
-  crashTimeMs,
-} from "@engine/crash/engine";
+import { crashMultiplierAt, crashPayout } from "@engine/crash/engine";
 import { BetDock, GameShell } from "@/components/GameShell";
 import { ActionButton, OutcomeBanner, StakePicker } from "@/components/ui";
-import { RTP } from "@/data/games";
+import { api, errorMessage } from "@/lib/api";
 import { formatDrops, formatMult, formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
 import { useAbandonGuard } from "@/state/useAbandonGuard";
@@ -22,20 +17,21 @@ interface CrashOutcome {
 }
 
 const MAX_MULT = 250;
-
 const MILESTONES = [2, 3, 5, 10, 25, 50, 100, 250] as const;
 
-/** Next camera range (1..N) that keeps the multiplier inside the frame. */
 function viewTargetFor(multiplier: number): number {
   return MILESTONES.find((milestone) => multiplier <= milestone * 0.86) ?? MAX_MULT;
 }
 
 function progressOn(multiplier: number, viewMax: number): number {
-  return Math.max(0, Math.min(1, Math.log(Math.max(1, multiplier)) / Math.log(Math.max(2, viewMax))));
+  return Math.max(
+    0,
+    Math.min(1, Math.log(Math.max(1, multiplier)) / Math.log(Math.max(2, viewMax))),
+  );
 }
 
 export function CrashGame({ onBack }: { onBack: () => void }) {
-  const { beginRound, settleRound } = useGameStore();
+  const { refresh } = useGameStore();
   const guard = useAbandonGuard("crash");
   const [stake, setStake] = useState(10);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -44,30 +40,40 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
   const [outcome, setOutcome] = useState<CrashOutcome | null>(null);
   const [history, setHistory] = useState<number[]>([]);
   const [message, setMessage] = useState<string | null>(null);
+  const [roundId, setRoundId] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [cashing, setCashing] = useState(false);
 
   const rafRef = useRef<number | null>(null);
-  const crashPointRef = useRef<number>(1.96);
-  const startedAtRef = useRef<number>(0);
-  const viewRef = useRef(2);
-  const lastFrameRef = useRef(0);
   const revealTimerRef = useRef<number | null>(null);
   const revealRafRef = useRef<number | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
+  const pollBusyRef = useRef(false);
+  const viewRef = useRef(2);
+  const lastFrameRef = useRef(0);
+  const startedAtLocalRef = useRef(0);
+  const elapsedBaseRef = useRef(0);
+  const settledRef = useRef(false);
 
-  useEffect(() => {
-    return () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-      if (revealTimerRef.current !== null) window.clearTimeout(revealTimerRef.current);
-      if (revealRafRef.current !== null) cancelAnimationFrame(revealRafRef.current);
-      rafRef.current = null;
-      revealTimerRef.current = null;
-      revealRafRef.current = null;
-    };
+  const clearTimers = useCallback(() => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    if (revealTimerRef.current !== null) window.clearTimeout(revealTimerRef.current);
+    if (revealRafRef.current !== null) cancelAnimationFrame(revealRafRef.current);
+    if (pollTimerRef.current !== null) window.clearInterval(pollTimerRef.current);
+    rafRef.current = null;
+    revealTimerRef.current = null;
+    revealRafRef.current = null;
+    pollTimerRef.current = null;
+    pollBusyRef.current = false;
   }, []);
 
+  useEffect(() => clearTimers, [clearTimers]);
+
   const finishCrash = useCallback(
-    (cp: number, roundStake: number) => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+    (cp: number) => {
+      if (settledRef.current) return;
+      settledRef.current = true;
+      clearTimers();
       const finalView = Math.max(viewRef.current, viewTargetFor(cp));
       viewRef.current = finalView;
       setViewMax(finalView);
@@ -76,90 +82,25 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
       setOutcome({ win: false, payout: 0, multiplier: cp });
       setHistory((prev) => [cp, ...prev].slice(0, 9));
       guard.clearActive();
-      settleRound("crash", roundStake, 0, {
-        multiplier: cp,
-        detail: `краш на ${formatMult(cp)}`,
-      });
+      void refresh();
       haptic("error");
     },
-    [guard, settleRound],
+    [clearTimers, guard, refresh],
   );
 
-  const start = () => {
-    if (phase === "flying" || phase === "revealing") return;
-    if (revealTimerRef.current !== null) {
-      window.clearTimeout(revealTimerRef.current);
-      revealTimerRef.current = null;
-    }
-    if (revealRafRef.current !== null) {
-      cancelAnimationFrame(revealRafRef.current);
-      revealRafRef.current = null;
-    }
-    if (!beginRound(stake)) {
-      setMessage("Не хватает дропсов — пополни демо-баланс.");
-      return;
-    }
-    guard.markActive(stake);
-    setMessage(null);
-    setOutcome(null);
-    setPhase("flying");
-    setMultiplier(1);
-    viewRef.current = 2;
-    setViewMax(2);
-    lastFrameRef.current = 0;
-    const cp = crashPoint(RTP, Math.random);
-    crashPointRef.current = cp;
-    const started = performance.now();
-    startedAtRef.current = started;
-    haptic("tap");
+  const finishCashed = useCallback(
+    (mult: number, payout: number, cp: number) => {
+      if (settledRef.current) return;
+      settledRef.current = true;
+      clearTimers();
+      setMultiplier(mult);
+      setOutcome({ win: true, payout, multiplier: mult });
+      setPhase("cashed");
+      guard.clearActive();
+      void refresh();
+      haptic("success");
 
-    const loop = (now: number) => {
-      const elapsed = now - started;
-      if (elapsed >= crashTimeMs(cp)) {
-        finishCrash(cp, stake);
-        return;
-      }
-      const nextMultiplier = crashMultiplierAt(elapsed);
-      const targetView = viewTargetFor(nextMultiplier);
-      const dt = lastFrameRef.current
-        ? Math.min(0.05, Math.max(0.001, (now - lastFrameRef.current) / 1000))
-        : 0.016;
-      lastFrameRef.current = now;
-      const currentView = viewRef.current;
-      if (Math.abs(targetView - currentView) > 0.005) {
-        const smoothed = currentView + (targetView - currentView) * (1 - Math.exp(-dt * 6.5));
-        viewRef.current = smoothed;
-        setViewMax(smoothed);
-      }
-      setMultiplier(nextMultiplier);
-      rafRef.current = requestAnimationFrame(loop);
-    };
-    rafRef.current = requestAnimationFrame(loop);
-  };
-
-  const cashout = () => {
-    if (phase !== "flying") return;
-    const elapsed = performance.now() - startedAtRef.current;
-    const cp = crashPointRef.current;
-    if (elapsed >= crashTimeMs(cp)) {
-      finishCrash(cp, stake);
-      return;
-    }
-    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    rafRef.current = null;
-    const mult = Math.min(cp, crashMultiplierAt(elapsed));
-    const payout = Math.max(1, crashPayout(stake, mult));
-    setMultiplier(mult);
-    setPhase("cashed");
-    setOutcome({ win: true, payout, multiplier: mult });
-    guard.clearActive();
-    settleRound("crash", stake, payout, {
-      multiplier: mult,
-      detail: `кэшаут на ${formatMult(mult)}`,
-    });
-    haptic("success");
-
-    if (cp > mult + 0.005) {
+      if (cp <= mult + 0.005) return;
       revealTimerRef.current = window.setTimeout(() => {
         revealTimerRef.current = null;
         setPhase("revealing");
@@ -196,16 +137,106 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
         };
         revealRafRef.current = requestAnimationFrame(revealLoop);
       }, 850);
+    },
+    [clearTimers, guard, refresh],
+  );
+
+  const start = async () => {
+    if (starting || phase === "flying" || phase === "revealing") return;
+    clearTimers();
+    settledRef.current = false;
+    setMessage(null);
+    setOutcome(null);
+    setStarting(true);
+    setMultiplier(1);
+    viewRef.current = 2;
+    setViewMax(2);
+    let res: { roundId: string; startedAt: number; serverNow: number; balance: number };
+    try {
+      res = await api("/crash/start", { stake });
+    } catch (err) {
+      setMessage(errorMessage(err));
+      setStarting(false);
+      return;
+    }
+    setStarting(false);
+    setRoundId(res.roundId);
+    guard.markActive(res.roundId);
+    setPhase("flying");
+    void refresh();
+    haptic("tap");
+
+    lastFrameRef.current = 0;
+    elapsedBaseRef.current = Math.max(0, res.serverNow - res.startedAt);
+    startedAtLocalRef.current = performance.now();
+
+    const frame = (now: number) => {
+      const elapsed = elapsedBaseRef.current + (now - startedAtLocalRef.current);
+      const nextMultiplier = crashMultiplierAt(elapsed);
+      const targetView = viewTargetFor(nextMultiplier);
+      const dt = lastFrameRef.current
+        ? Math.min(0.05, Math.max(0.001, (now - lastFrameRef.current) / 1000))
+        : 0.016;
+      lastFrameRef.current = now;
+      const currentView = viewRef.current;
+      if (Math.abs(targetView - currentView) > 0.005) {
+        const smoothed = currentView + (targetView - currentView) * (1 - Math.exp(-dt * 6.5));
+        viewRef.current = smoothed;
+        setViewMax(smoothed);
+      }
+      setMultiplier(nextMultiplier);
+      rafRef.current = requestAnimationFrame(frame);
+    };
+    rafRef.current = requestAnimationFrame(frame);
+
+    const poll = async () => {
+      if (pollBusyRef.current || settledRef.current) return;
+      pollBusyRef.current = true;
+      try {
+        const state = await api<{
+          status: string;
+          crashPoint?: number;
+          multiplier?: number;
+        }>("/crash/state", { roundId: res.roundId });
+        if (state.status === "crashed" && !settledRef.current) {
+          finishCrash(state.crashPoint ?? state.multiplier ?? 1);
+        }
+      } catch {
+        /* next poll will retry */
+      } finally {
+        pollBusyRef.current = false;
+      }
+    };
+    pollTimerRef.current = window.setInterval(() => void poll(), 280);
+  };
+
+  const cashout = async () => {
+    if (phase !== "flying" || !roundId || cashing) return;
+    setCashing(true);
+    setMessage(null);
+    try {
+      const res = await api<{
+        won: boolean;
+        crashed: boolean;
+        multiplier: number;
+        payout: number;
+        crashPoint: number;
+        balance: number;
+      }>("/crash/cashout", { roundId });
+      if (res.won) finishCashed(res.multiplier, res.payout, res.crashPoint);
+      else finishCrash(res.crashPoint ?? res.multiplier);
+    } catch (err) {
+      setMessage(errorMessage(err));
+    } finally {
+      setCashing(false);
     }
   };
 
-  const livePayout = crashPayout(stake, Math.max(1, multiplier));
   const flying = phase === "flying";
   const crashed = phase === "crashed";
-  const active = phase !== "idle";
-  const shownMult = multiplier;
-  const progress = active ? progressOn(shownMult, viewMax) : 0;
   const cashedView = phase === "cashed" || phase === "revealing";
+  const active = phase !== "idle";
+  const progress = active ? progressOn(multiplier, viewMax) : 0;
   const toneClass = crashed ? "is-crashed" : cashedView ? "is-cashed" : "";
   const curve = `M 0 100 Q ${(progress * 100 * 0.62).toFixed(2)} 100 ${(progress * 100).toFixed(2)} ${(100 - progress * 100).toFixed(2)}`;
   const areaPath = `${curve} L 100 100 Z`;
@@ -240,7 +271,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
                 cashedView ? "is-cashed" : "",
               ].join(" ")}
             >
-              {formatMult(shownMult)}
+              {formatMult(multiplier)}
             </strong>
           </div>
 
@@ -253,7 +284,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
             {MILESTONES.map((milestone) => {
               const bottom = (Math.log(milestone) / Math.log(Math.max(2, viewMax))) * 100;
               const opacity = Math.max(0, Math.min(1, (104 - bottom) / 4));
-              const reached = shownMult >= milestone;
+              const reached = multiplier >= milestone;
               return (
                 <div
                   key={milestone}
@@ -303,7 +334,11 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
         {outcome ? (
           <OutcomeBanner
             tone={outcome.win ? "win" : "lose"}
-            title={outcome.win ? formatSignedDrops(outcome.payout - stake) : formatSignedDrops(-stake)}
+            title={
+              outcome.win
+                ? formatSignedDrops(outcome.payout - stake)
+                : formatSignedDrops(-stake)
+            }
             subtitle={
               outcome.win
                 ? `кэшаут на ${formatMult(outcome.multiplier)} · выплата ${formatDrops(outcome.payout)}`
@@ -317,21 +352,22 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
         {message ? <p className="dock-message">{message}</p> : null}
         {flying ? (
           <ActionButton
-            onClick={cashout}
+            onClick={() => void cashout()}
+            disabled={cashing}
             hint={`множитель ${formatMult(multiplier)}`}
             className="crash-cashout-button"
           >
-            Забрать {formatDrops(livePayout)}
+            {cashing ? "Забираем…" : `Забрать ${formatDrops(crashPayout(stake, Math.max(1, multiplier)))}`}
           </ActionButton>
         ) : (
           <div className="dock-row">
-            <StakePicker stake={stake} onChange={setStake} />
+            <StakePicker stake={stake} onChange={setStake} disabled={starting || phase === "revealing"} />
             <ActionButton
-              onClick={start}
-              disabled={phase === "revealing"}
+              onClick={() => void start()}
+              disabled={starting || phase === "revealing"}
               hint={`до ×${MAX_MULT} · RTP 98%`}
             >
-              {phase === "idle" ? "Старт" : "Ещё раз"}
+              {starting ? "Запуск…" : phase === "idle" ? "Старт" : "Ещё раз"}
             </ActionButton>
           </div>
         )}

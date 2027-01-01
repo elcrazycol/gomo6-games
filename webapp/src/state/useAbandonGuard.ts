@@ -1,32 +1,33 @@
 import { useCallback, useEffect, useRef } from "react";
-import type { GameId } from "@/data/games";
+import { api } from "@/lib/api";
 import { useGameStore } from "./store";
 
 /**
- * If a player leaves a round in progress, the debited stake must still count
- * as a lost round in stats/history instead of silently disappearing.
+ * If a player leaves a stateful round before finishing, the server must
+ * forfeit that round so the debited stake is recorded as lost.
  */
-export function useAbandonGuard(gameId: GameId) {
-  const { settleRound } = useGameStore();
-  const pendingStake = useRef<number | null>(null);
+export function useAbandonGuard(_gameId?: string) {
+  const { refresh } = useGameStore();
+  const activeRound = useRef<string | null>(null);
 
-  const markActive = useCallback((stake: number) => {
-    pendingStake.current = stake;
+  const markActive = useCallback((roundId: string) => {
+    activeRound.current = roundId;
   }, []);
 
   const clearActive = useCallback(() => {
-    pendingStake.current = null;
+    activeRound.current = null;
   }, []);
 
   useEffect(() => {
     return () => {
-      const stake = pendingStake.current;
-      if (stake !== null) {
-        pendingStake.current = null;
-        settleRound(gameId, stake, 0, { detail: "раунд прерван" });
-      }
+      const roundId = activeRound.current;
+      if (!roundId) return;
+      activeRound.current = null;
+      void api("/abandon", { roundId })
+        .then(() => refresh())
+        .catch(() => undefined);
     };
-  }, [gameId, settleRound]);
+  }, [refresh]);
 
   return { markActive, clearActive };
 }

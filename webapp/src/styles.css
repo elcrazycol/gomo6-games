@@ -192,17 +192,127 @@ button:focus-visible {
   object-fit: cover;
 }
 
+/* ------------------------------- header ------------------------------- */
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  width: 100%;
+  max-width: 800px;
+  margin: 14px auto 0;
+  padding: 9px 11px 9px 10px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+}
+
+.app-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.app-header .balance-badge {
+  height: 32px;
+  background: var(--surface-2);
+  border: 0;
+  color: var(--text);
+}
+
+.app-header .balance-badge > svg {
+  color: var(--muted);
+}
+
+.app-header .balance-plus {
+  background: var(--blue);
+  color: #ffffff;
+}
+
+.app-header .balance-plus svg {
+  color: #ffffff;
+}
+
+.app-header-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  line-height: 0;
+}
+
+.app-header-avatar .avatar {
+  border: 0;
+}
+
 /* ------------------------------- lobby ------------------------------- */
 
 .lobby {
-  padding-top: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding-top: 14px;
+}
+
+.lobby-filters {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding: 2px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.lobby-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-chip {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 130ms ease;
+}
+
+.filter-chip:hover {
+  color: var(--text);
+  border-color: rgba(0, 0, 0, 0.24);
+}
+
+.filter-chip:active {
+  transform: scale(0.96);
+}
+
+.filter-chip.is-active {
+  background: linear-gradient(135deg, #f6dfad, #d4af37);
+  border-color: transparent;
+  color: #17120b;
+  box-shadow: 0 4px 12px rgba(201, 162, 39, 0.28);
 }
 
 .game-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px 16px;
-  max-width: 960px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  max-width: 800px;
   margin: 0 auto;
 }
 
@@ -210,48 +320,68 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 0;
-  border-radius: 26px;
-}
-
-.game-card-art {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  gap: 6px;
   width: 100%;
-  aspect-ratio: 1 / 1;
-  border-radius: 26px;
-  background: var(--tile-bg, var(--surface-2));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 24px rgba(0, 0, 0, 0.06);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
-  overflow: hidden;
+  aspect-ratio: 5 / 6;
+  min-width: 0;
+  padding: 7px 7px 10px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    border-color 180ms ease;
 }
 
-.game-card:hover .game-card-art {
-  transform: translateY(-3px) scale(1.015);
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.11);
+.game-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(0, 0, 0, 0.12);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.08);
 }
 
-.game-card:active .game-card-art {
+.game-card:active {
   transform: scale(0.97);
   transition-duration: 80ms;
 }
 
+.game-card-art {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+  border-radius: 12px;
+  background: var(--surface-2);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.game-card:hover .game-card-art {
+  transform: scale(1.03);
+}
+
 .game-art {
-  width: 58%;
-  height: 58%;
+  width: 60%;
+  height: auto;
 }
 
 .game-art svg {
-  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.14));
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.14));
 }
 
 .game-card-title {
-  margin-top: 10px;
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  max-width: 100%;
+  overflow: hidden;
   color: var(--text);
+  font-size: clamp(12px, 1.25vw, 14px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.005em;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ------------------------------- profile ------------------------------- */
@@ -259,7 +389,7 @@ button:focus-visible {
 .profile-screen {
   max-width: 720px;
   margin: 0 auto;
-  padding-top: 36px;
+  padding-top: 20px;
 }
 
 .profile-head {
@@ -1640,6 +1770,7 @@ button:focus-visible {
 }
 
 .stage-crash-game.is-crashed .crash-dot {
+  color: var(--red);
   box-shadow: 0 2px 14px rgba(255, 59, 48, 0.5);
 }
 
@@ -1656,6 +1787,7 @@ button:focus-visible {
 }
 
 .stage-crash-game.is-cashed .crash-dot {
+  color: var(--green);
   box-shadow: 0 2px 14px rgba(36, 138, 61, 0.5);
 }
 
@@ -1671,7 +1803,12 @@ button:focus-visible {
 /* ------------------------------- plinko ------------------------------- */
 
 .stage-plinko {
+  min-height: 0;
   padding: 12px;
+}
+
+.stage-plinko .outcome-banner {
+  margin-top: 8px;
 }
 
 .plinko-history {
@@ -1699,17 +1836,17 @@ button:focus-visible {
 }
 
 .plinko-board {
+  position: relative;
   flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 280px;
+  min-height: 0;
 }
 
 .plinko-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
   width: 100%;
-  max-width: 460px;
-  height: auto;
+  height: 100%;
   overflow: visible;
 }
 
@@ -1775,14 +1912,38 @@ button:focus-visible {
 }
 
 .hilo-actions .action-button {
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
   width: 100%;
 }
 
-.stage-blackjack,
-.stage-baccarat,
+.hilo-actions .action-button-hint {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.stage-blackjack {
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 18px;
+  padding-bottom: 18px;
+}
+
 .stage-poker {
-  justify-content: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 18px;
+  padding-bottom: 18px;
+}
+
+.stage-baccarat {
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 18px;
+  padding-bottom: 18px;
 }
 
 .bj-hand,
@@ -1795,7 +1956,21 @@ button:focus-visible {
 }
 
 .bj-hand {
-  padding: 10px 0;
+  padding: 0;
+}
+
+.stage-blackjack .outcome-banner,
+.stage-poker .outcome-banner,
+.stage-baccarat .outcome-banner {
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  justify-content: center;
+  text-align: center;
+}
+
+.poker-hand {
+  max-width: 520px;
 }
 
 .bj-hand-head,
@@ -1833,8 +2008,48 @@ button:focus-visible {
   align-items: center;
 }
 
+.bj-cards {
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+}
+
 .bj-cards .playing-card {
+  flex: 0 1 96px;
+  width: 96px;
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 62 / 88;
+  border-radius: 12px;
+  container-type: inline-size;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
   animation: cardIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bj-cards .playing-card .card-corner b {
+  font-size: 17cqw;
+}
+
+.bj-cards .playing-card .card-corner i {
+  font-size: 14cqw;
+}
+
+.bj-cards .playing-card .card-center {
+  font-size: 36cqw;
+}
+
+.bj-cards .playing-card .card-corner-top {
+  top: 8cqw;
+  left: 8cqw;
+}
+
+.bj-cards .playing-card .card-corner-bottom {
+  right: 8cqw;
+  bottom: 8cqw;
+}
+
+.bj-cards .playing-card .card-back-mark {
+  font-size: 15cqw;
 }
 
 @keyframes cardIn {
@@ -1842,37 +2057,52 @@ button:focus-visible {
   to { opacity: 1; transform: translateY(0) rotate(0); }
 }
 
-.bj-divider {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 8px 0;
-  color: var(--dim);
-  font-size: 11px;
-}
-
-.bj-divider::before,
-.bj-divider::after {
-  content: "";
-  flex: 1;
-  height: 0.5px;
-  background: var(--line);
-}
-
-.stage-baccarat {
-  justify-content: center;
-}
-
 .bac-hand {
-  padding: 8px 0;
+  padding: 0;
 }
 
-.bac-hand.is-banker {
-  border-bottom: 0.5px solid var(--line);
+.bac-cards {
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
 }
 
-.bac-center {
-  display: none;
+.bac-cards .playing-card {
+  flex: 0 1 96px;
+  width: 96px;
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 62 / 88;
+  border-radius: 12px;
+  container-type: inline-size;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  animation: cardIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bac-cards .playing-card .card-corner b {
+  font-size: 17cqw;
+}
+
+.bac-cards .playing-card .card-corner i {
+  font-size: 14cqw;
+}
+
+.bac-cards .playing-card .card-center {
+  font-size: 36cqw;
+}
+
+.bac-cards .playing-card .card-corner-top {
+  top: 8cqw;
+  left: 8cqw;
+}
+
+.bac-cards .playing-card .card-corner-bottom {
+  right: 8cqw;
+  bottom: 8cqw;
+}
+
+.bac-cards .playing-card .card-back-mark {
+  font-size: 15cqw;
 }
 
 .bet-choices {
@@ -1912,30 +2142,52 @@ button:focus-visible {
   color: rgba(255, 255, 255, 0.78);
 }
 
-.stage-poker {
-  justify-content: center;
-}
-
 .poker-hand {
-  padding: 6px 0;
-}
-
-.poker-cards .playing-card.is-small {
-  flex: 1 1 0;
-  width: auto;
-  min-width: 0;
-  max-width: 58px;
-  height: 78px;
-  aspect-ratio: 46 / 66;
+  padding: 0;
 }
 
 .poker-cards {
-  gap: 5px;
-  min-height: 78px;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
 }
 
-.poker-vs {
-  display: none;
+.poker-cards .playing-card {
+  flex: 0 1 86px;
+  width: 86px;
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 62 / 88;
+  border-radius: 10px;
+  container-type: inline-size;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  animation: cardIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.poker-cards .playing-card .card-corner b {
+  font-size: 17cqw;
+}
+
+.poker-cards .playing-card .card-corner i {
+  font-size: 14cqw;
+}
+
+.poker-cards .playing-card .card-center {
+  font-size: 36cqw;
+}
+
+.poker-cards .playing-card .card-corner-top {
+  top: 8cqw;
+  left: 8cqw;
+}
+
+.poker-cards .playing-card .card-corner-bottom {
+  right: 8cqw;
+  bottom: 8cqw;
+}
+
+.poker-cards .playing-card .card-back-mark {
+  font-size: 15cqw;
 }
 
 /* ------------------------------- responsive ------------------------------- */
@@ -1946,21 +2198,40 @@ button:focus-visible {
   }
 
   .lobby {
-    padding-top: 24px;
+    justify-content: flex-start;
+    min-height: 0;
+    padding-top: 14px;
+  }
+
+  .lobby-filters {
+    justify-content: flex-start;
+    margin: 0 -16px;
+    padding: 2px 16px;
   }
 
   .game-grid {
-    gap: 14px 12px;
+    gap: 9px 8px;
+  }
+
+  .game-card {
+    padding: 5px 5px 8px;
+    border-radius: 15px;
   }
 
   .game-card-art {
-    border-radius: 22px;
+    border-radius: 10px;
   }
 
   .game-card-title {
-    font-size: 12.5px;
-    margin-top: 8px;
+    font-size: 12px;
   }
+
+  .app-header {
+    margin-top: 10px;
+    padding: 7px 8px 7px 7px;
+    border-radius: 18px;
+  }
+
 
   .game-screen {
     padding: 0 12px;
@@ -2013,8 +2284,8 @@ button:focus-visible {
 
 @media (min-width: 600px) {
   .game-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px 18px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
   }
 
   .stats-strip {
@@ -2042,7 +2313,7 @@ button:focus-visible {
 
   .game-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 24px 20px;
+    gap: 10px;
   }
 
   .game-screen {
@@ -2065,5 +2336,249 @@ button:focus-visible {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+}
+
+/* ------------------------------- app states & wallet ------------------------------- */
+
+.app-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: 24px;
+}
+
+.app-state-card {
+  width: 100%;
+  max-width: 320px;
+  padding: 24px 24px 22px;
+  text-align: center;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+}
+
+.app-state-card strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.app-state-card p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.app-state-button {
+  height: 42px;
+  margin-top: 16px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.profile-foot {
+  gap: 8px;
+}
+
+.profile-withdraw {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 150ms ease, transform 130ms ease;
+}
+
+.profile-withdraw:hover {
+  background: var(--surface-3);
+}
+
+.profile-withdraw:active {
+  transform: scale(0.97);
+}
+
+body.sheet-open {
+  overflow: hidden;
+}
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.wallet-sheet {
+  width: 100%;
+  max-width: 430px;
+  padding: 14px 18px calc(22px + env(safe-area-inset-bottom));
+  background: #ffffff;
+  border-radius: 28px 28px 0 0;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.22);
+  animation: sheetUp 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes sheetUp {
+  from { transform: translateY(26px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.wallet-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wallet-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.wallet-tab {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.wallet-tab.is-active {
+  background: #ffffff;
+  color: var(--text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.wallet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.wallet-body {
+  margin-top: 16px;
+}
+
+.wallet-amounts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.wallet-amount {
+  height: 54px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: background 150ms ease, color 150ms ease, transform 120ms ease;
+}
+
+.wallet-amount:hover:not(:disabled) {
+  background: rgba(0, 113, 227, 0.09);
+  color: var(--blue);
+}
+
+.wallet-amount:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.wallet-withdraw-row {
+  display: flex;
+  gap: 8px;
+}
+
+.wallet-input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  outline: none;
+}
+
+.wallet-input:focus {
+  border-color: var(--blue);
+  background: #ffffff;
+}
+
+.wallet-submit {
+  height: 46px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wallet-submit:disabled {
+  opacity: 0.36;
+}
+
+.wallet-hint {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.wallet-message {
+  margin: 12px 0 0;
+  color: var(--red);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: center;
+}
+
+@media (min-width: 600px) {
+  .sheet-backdrop {
+    align-items: center;
+  }
+
+  .wallet-sheet {
+    margin: 0 16px;
+    border-radius: 26px;
+    padding-bottom: 22px;
   }
 }
