@@ -15,12 +15,14 @@ export function WalletSheet() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [withdrawAmount, setWithdrawAmount] = useState("");
+  const [chatPrompt, setChatPrompt] = useState(false);
   const runRef = useRef(0);
 
   useEffect(() => {
     runRef.current++;
     setBusy(false);
     setMessage(null);
+    setChatPrompt(false);
     if (walletMode) document.body.classList.add("sheet-open");
     else document.body.classList.remove("sheet-open");
     return () => {
@@ -41,12 +43,14 @@ export function WalletSheet() {
     const run = ++runRef.current;
     setBusy(true);
     setMessage(null);
+    setChatPrompt(false);
+    const standalone = window.parent === window;
     try {
       const res = await api<{
         demo?: boolean;
         paymentId: string | null;
         balance?: number;
-      }>("/topup", { amount });
+      }>("/topup", { amount, standalone });
       if (res.demo) {
         await refresh();
         haptic("success");
@@ -56,15 +60,19 @@ export function WalletSheet() {
       }
       if (!res.paymentId) throw new Error("Не удалось создать платёж");
       let cancelled = false;
-      openDropsPayment(res.paymentId, (status) => {
-        if (status === "cancelled" || status === "failed") {
-          cancelled = true;
-          if (runRef.current === run) {
-            setBusy(false);
-            setMessage(status === "cancelled" ? "Оплата отменена" : "Оплата не прошла");
+      if (standalone) {
+        setChatPrompt(true);
+      } else {
+        openDropsPayment(res.paymentId, (status) => {
+          if (status === "cancelled" || status === "failed") {
+            cancelled = true;
+            if (runRef.current === run) {
+              setBusy(false);
+              setMessage(status === "cancelled" ? "Оплата отменена" : "Оплата не прошла");
+            }
           }
-        }
-      });
+        });
+      }
       for (let i = 0; i < 75 && !cancelled; i++) {
         await sleep(1200);
         if (runRef.current !== run || cancelled) return;
@@ -76,11 +84,13 @@ export function WalletSheet() {
             await refresh();
             haptic("success");
             setBusy(false);
+            setChatPrompt(false);
             closeWallet();
             return;
           }
           if (["cancelled", "failed", "expired", "declined"].includes(status.status)) {
             setBusy(false);
+            setChatPrompt(false);
             setMessage("Оплата не прошла");
             return;
           }
@@ -90,11 +100,13 @@ export function WalletSheet() {
       }
       if (runRef.current === run) {
         setBusy(false);
+        setChatPrompt(false);
         setMessage("Оплата не завершена");
       }
     } catch (err) {
       if (runRef.current === run) {
         setBusy(false);
+        setChatPrompt(false);
         setMessage(errorMessage(err));
       }
     }
@@ -195,7 +207,11 @@ export function WalletSheet() {
               ))}
             </div>
             <p className="wallet-hint">
-              {busy ? "Ожидаем подтверждение оплаты…" : "Выберите сумму — откроется шторка Gomo6"}
+              {busy
+                ? chatPrompt
+                  ? "Кнопка оплаты отправлена в чат с ботом — баланс обновится сам"
+                  : "Ожидаем подтверждение оплаты…"
+                : "Выберите сумму — откроется шторка Gomo6"}
             </p>
           </div>
         ) : (

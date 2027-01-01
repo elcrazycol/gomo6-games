@@ -205,6 +205,11 @@ function parseInitPayload(payload: unknown): Record<string, unknown> {
   return {};
 }
 
+interface TokenSession {
+  userId: string;
+  expiresAt: number;
+}
+
 export class WebAppService {
   readonly store: WebAppStore;
   private readonly webapp: WebAppConfig;
@@ -216,6 +221,7 @@ export class WebAppService {
   private readonly hiloSessions = new Map<string, HiLoSession>();
   private readonly blackjackSessions = new Map<string, BlackjackSession>();
   private readonly pokerSessions = new Map<string, PokerSession>();
+  private readonly sessionTokens = new Map<string, TokenSession>();
 
   constructor(
     private readonly bot: Bot,
@@ -234,7 +240,51 @@ export class WebAppService {
     return this.webapp;
   }
 
-  authenticate(initData: string | undefined): WebSession {
+  private sessionFromStore(userId: string): WebSession | null {
+    const stored = this.store.getUser(userId);
+    if (!stored) return null;
+    const user: PublicUserInfo = {
+      id: stored.id,
+      chatId: stored.chatId,
+      username: stored.username,
+      firstName: stored.firstName,
+      lastName: stored.lastName,
+      avatarUrl: stored.avatarUrl,
+    };
+    const demo = this.webapp.demo && userId === "demo-user";
+    return { userId: stored.id, chatId: stored.chatId, user, demo };
+  }
+
+  private createToken(userId: string): string {
+    const token = randomBytes(32).toString("hex");
+    this.sessionTokens.set(token, { userId, expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+    return token;
+  }
+
+  /** Creates/updates a user from trusted bot context (used for magic-link /app login). */
+  createLoginToken(info: PublicUserInfo): string {
+    this.store.touchUser(info, 0);
+    return this.createToken(info.id);
+  }
+
+  /** Exchanges a fresh signed initData for a long-lived API session token. */
+  issueSessionToken(initData: string | undefined): { token: string } {
+    const session = this.authenticate(initData);
+    if (!session.demo) {
+      // Real Gomo6 user was just validated and touched in the store.
+    }
+    return { token: this.createToken(session.userId) };
+  }
+
+  authenticate(initData: string | undefined, sessionToken?: string): WebSession {
+    if (sessionToken) {
+      const record = this.sessionTokens.get(sessionToken);
+      if (record && record.expiresAt > Date.now()) {
+        const session = this.sessionFromStore(record.userId);
+        if (session) return session;
+      }
+      this.sessionTokens.delete(sessionToken);
+    }
     if (this.webapp.demo && !initData) {
       const demoInfo: PublicUserInfo = {
         id: "demo-user",
@@ -362,7 +412,7 @@ export class WebAppService {
     };
   }
 
-  async createTopup(session: WebSession, rawAmount: unknown) {
+  async createTopup(session: WebSession, rawAmount: unknown, standalone = false) {
     const amount = parseAmount(rawAmount, 10, 100_000);
     if (session.demo) {
       const balance = this.store.credit(session.userId, amount);
@@ -377,6 +427,21 @@ export class WebAppService {
       expires_in: Math.min(this.config.paymentTtlSeconds || 600, 900),
     });
     this.store.createTopup(payment.id, session.userId, amount);
+    if (standalone) {
+      try {
+        await this.bot.sendMessage({
+          chat_id: session.chatId,
+          text: `Пополнение G6 Games на ${amount} дропсов`,
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: `Оплатить ${amount} дропсов`, drops_payment_id: payment.id }],
+            ],
+          },
+        });
+      } catch (err) {
+        console.warn("[webapp] failed to send topup button:", (err as Error).message);
+      }
+    }
     return { demo: false, paymentId: payment.id, amount, status: payment.status };
   }
 

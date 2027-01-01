@@ -121,6 +121,46 @@ const menuKeyboard: InlineKeyboardMarkup = {
   inline_keyboard: menuRows,
 };
 
+type BotUserLike = {
+  id: string;
+  username?: string;
+  first_name?: string;
+  last_name?: string;
+};
+
+function magicAppUrl(chatId: string, from: BotUserLike): string {
+  const token = webapp.createLoginToken({
+    id: from.id,
+    chatId,
+    username: from.username,
+    firstName: from.first_name,
+    lastName: from.last_name,
+  });
+  const url = new URL(webappConfig.url);
+  url.searchParams.set("auth", token);
+  return url.toString();
+}
+
+function menuKeyboardFor(chatId?: string, from?: BotUserLike): InlineKeyboardMarkup {
+  if (!chatId || !from) return menuKeyboard;
+  let url: string;
+  try {
+    url = magicAppUrl(chatId, from);
+  } catch {
+    return menuKeyboard;
+  }
+  return {
+    inline_keyboard: menuRows.map((row) =>
+      row.some((button) => Boolean(button.web_app))
+        ? [
+            { text: "Открыть приложение", web_app: { url: webappConfig.url } },
+            { text: "В новой вкладке", url },
+          ]
+        : row,
+    ),
+  };
+}
+
 let menuBanner: Buffer | null = null;
 
 function getMenuBanner(): Buffer {
@@ -128,18 +168,26 @@ function getMenuBanner(): Buffer {
   return menuBanner;
 }
 
-async function sendMenu(chatId: string, replyTo?: string): Promise<void> {
+async function sendMenu(
+  chatId: string,
+  replyTo?: string,
+  from?: BotUserLike,
+): Promise<void> {
   await bot.sendPhoto({
     chat_id: chatId,
     photo: new Blob([new Uint8Array(getMenuBanner())], { type: "image/png" }),
     reply_to_message_id: replyTo,
-    reply_markup: menuKeyboard,
+    reply_markup: menuKeyboardFor(chatId, from),
   });
 }
 
-async function showMenuInPlace(chatId: string, messageId?: string): Promise<void> {
+async function showMenuInPlace(
+  chatId: string,
+  messageId?: string,
+  from?: BotUserLike,
+): Promise<void> {
   if (!messageId) {
-    await sendMenu(chatId);
+    await sendMenu(chatId, undefined, from);
     return;
   }
   try {
@@ -150,15 +198,15 @@ async function showMenuInPlace(chatId: string, messageId?: string): Promise<void
         type: "photo",
         media: new Blob([new Uint8Array(getMenuBanner())], { type: "image/png" }),
       },
-      reply_markup: menuKeyboard,
+      reply_markup: menuKeyboardFor(chatId, from),
     });
   } catch (err) {
     console.warn("[games] edit menu failed, sending fresh menu:", (err as Error).message);
-    await sendMenu(chatId, messageId);
+    await sendMenu(chatId, messageId, from);
   }
 }
 
-async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
+async function sendHelp(chatId: string, replyTo?: string, from?: BotUserLike): Promise<void> {
   await bot.sendMessage({
     chat_id: chatId,
     text: [
@@ -187,9 +235,7 @@ async function sendHelp(chatId: string, replyTo?: string): Promise<void> {
     ].join("\n"),
     parse_mode: "HTML",
     reply_to_message_id: replyTo,
-    reply_markup: {
-      inline_keyboard: menuRows,
-    },
+    reply_markup: menuKeyboardFor(chatId, from),
   });
 }
 
@@ -443,31 +489,42 @@ async function startBaccarat(
 }
 
 bot.command("start", async (ctx: MessageContext) => {
-  await sendMenu(ctx.chatId, ctx.messageId);
+  await sendMenu(ctx.chatId, ctx.messageId, ctx.from);
 });
 
 bot.command("menu", async (ctx: MessageContext) => {
-  await sendMenu(ctx.chatId, ctx.messageId);
+  await sendMenu(ctx.chatId, ctx.messageId, ctx.from);
 });
 
 bot.command("games", async (ctx: MessageContext) => {
-  await sendMenu(ctx.chatId, ctx.messageId);
+  await sendMenu(ctx.chatId, ctx.messageId, ctx.from);
 });
 
 bot.command("app", async (ctx: MessageContext) => {
+  let url = webappConfig.url;
+  try {
+    url = magicAppUrl(ctx.chatId, ctx.from);
+  } catch {
+    /* fallback to plain web app URL */
+  }
   await bot.sendMessage({
     chat_id: ctx.chatId,
     text: "<b>G6 Games</b>\nИгры на дропсы в мини-приложении.",
     parse_mode: "HTML",
     reply_to_message_id: ctx.messageId,
     reply_markup: {
-      inline_keyboard: [[{ text: "Открыть приложение", web_app: { url: webappConfig.url } }]],
+      inline_keyboard: [
+        [
+          { text: "Открыть приложение", web_app: { url: webappConfig.url } },
+          { text: "В новой вкладке", url },
+        ],
+      ],
     },
   });
 });
 
 bot.command("help", async (ctx: MessageContext) => {
-  await sendHelp(ctx.chatId, ctx.messageId);
+  await sendHelp(ctx.chatId, ctx.messageId, ctx.from);
 });
 
 bot.command("rules", async (ctx: MessageContext) => {
@@ -571,7 +628,7 @@ bot.on("callback_query", async (ctx: CallbackContext) => {
       /* callback query may have expired */
     }
     await payments.cancelAll(ctx.from.id);
-    await showMenuInPlace(ctx.chatId, ctx.callbackQuery.message?.message_id);
+    await showMenuInPlace(ctx.chatId, ctx.callbackQuery.message?.message_id, ctx.from);
     return;
   }
   if (

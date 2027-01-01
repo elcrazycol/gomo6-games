@@ -31,6 +31,12 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.end(body);
 }
 
+function getSessionToken(req: IncomingMessage): string | undefined {
+  const header = req.headers["x-g6-session"];
+  if (typeof header === "string" && header.trim()) return header.trim();
+  return undefined;
+}
+
 function getInitData(req: IncomingMessage): string | undefined {
   const header = req.headers["x-gomo6-init-data"];
   if (typeof header === "string" && header.trim()) return header.trim();
@@ -58,7 +64,13 @@ export function createWebAppServer(service: WebAppService): Server {
           throw new ApiError(404, "Не найдено");
         }
 
-        const session = service.authenticate(getInitData(req));
+        if (pathname === "/api/session" && method === "POST") {
+          await readJsonBody(req);
+          sendJson(res, 200, service.issueSessionToken(getInitData(req)));
+          return;
+        }
+
+        const session = service.authenticate(getInitData(req), getSessionToken(req));
 
         if (pathname === "/api/me" && method === "GET") {
           sendJson(res, 200, service.me(session));
@@ -80,7 +92,11 @@ export function createWebAppServer(service: WebAppService): Server {
 
         switch (pathname) {
           case "/api/topup":
-            sendJson(res, 200, await service.createTopup(session, body.amount));
+            sendJson(
+              res,
+              200,
+              await service.createTopup(session, body.amount, Boolean(body.standalone)),
+            );
             return;
           case "/api/withdraw":
             sendJson(res, 200, await service.withdraw(session, body.amount));
