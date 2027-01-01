@@ -1,9 +1,8 @@
 import { useMemo, useState } from "react";
 import { CATEGORY_LABELS, GAMES, type GameCategory, type GameId } from "@/data/games";
-import { Avatar } from "@/components/Avatar";
 import { CrashHero } from "@/components/CrashHero";
 import { GameArt } from "@/components/GameArt";
-import { Icon, LogoMark } from "@/components/Icons";
+import { Icon } from "@/components/Icons";
 import { BalanceBadge } from "@/components/ui";
 import { haptic } from "@/lib/gomo";
 import { useGameStore } from "@/state/store";
@@ -24,7 +23,7 @@ export function Lobby({
   onOpenGame: (gameId: GameId) => void;
   onOpenProfile: () => void;
 }) {
-  const { balance, identity, topUpDemo } = useGameStore();
+  const { balance, topUpDemo } = useGameStore();
   const [filter, setFilter] = useState<Filter>("all");
   const games = useMemo(() => {
     if (filter === "all") return GAMES;
@@ -34,29 +33,6 @@ export function Lobby({
   return (
     <main className="lobby">
       <section className="hero">
-        <div className="hero-top">
-          <div className="hero-brand">
-            <LogoMark size={30} />
-            <span>G6 Games</span>
-          </div>
-          <div className="hero-account">
-            <BalanceBadge balance={balance} onTopUp={() => topUpDemo()} />
-            <button
-              type="button"
-              className="hero-avatar"
-              onClick={onOpenProfile}
-              aria-label="Профиль"
-            >
-              <Avatar
-                name={identity.displayName}
-                username={identity.username}
-                url={identity.avatarUrl}
-                size={36}
-              />
-            </button>
-          </div>
-        </div>
-
         <div className="hero-body">
           <div className="hero-copy">
             <span className="hero-kicker">Ракета · до ×250</span>
@@ -66,17 +42,20 @@ export function Lobby({
               Множитель растёт с каждой секундой. Забирай выплату, пока ракета
               не взорвалась — или ставка сгорит.
             </p>
-            <button
-              type="button"
-              className="hero-cta"
-              onClick={() => {
-                haptic("tap");
-                onOpenGame("crash");
-              }}
-            >
-              <span>Играть</span>
-              <Icon name="arrowRight" size={18} />
-            </button>
+            <div className="hero-actions">
+              <button
+                type="button"
+                className="hero-cta"
+                onClick={() => {
+                  haptic("tap");
+                  onOpenGame("crash");
+                }}
+              >
+                <span>Играть</span>
+                <Icon name="arrowRight" size={18} />
+              </button>
+              <BalanceBadge balance={balance} onTopUp={() => topUpDemo()} />
+            </div>
           </div>
           <CrashHero />
         </div>
