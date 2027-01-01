@@ -201,7 +201,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
             <path
               d={GUIDE_PATH}
               fill="none"
-              stroke="#F5F1E8"
+              stroke="#F4EEE3"
               strokeWidth="1.2"
               strokeDasharray="2 8"
               vectorEffect="non-scaling-stroke"
@@ -212,7 +212,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
                 <path
                   d={makePath(progress)}
                   fill="none"
-                  stroke="#FF5A1F"
+                  stroke="#E7CA91"
                   strokeWidth="14"
                   vectorEffect="non-scaling-stroke"
                   opacity="0.16"
@@ -221,7 +221,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
                 <path
                   d={makePath(progress)}
                   fill="none"
-                  stroke="#FFD166"
+                  stroke="#F6DFAD"
                   strokeWidth="3.4"
                   vectorEffect="non-scaling-stroke"
                   strokeLinecap="round"

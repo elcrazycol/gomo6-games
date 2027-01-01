@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/manrope";
+import "@fontsource-variable/playfair-display";
+import "@fontsource-variable/montserrat";
 import "./styles.css";
 import App from "./App";
 import { GameStoreProvider } from "./state/store";

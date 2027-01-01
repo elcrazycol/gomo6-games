@@ -35,7 +35,7 @@ export const GAMES: GameMeta[] = [
     kicker: "Ракета",
     description: "Множитель растёт, пока летит ракета. Забери до взрыва.",
     category: "live",
-    accent: "#ff7a59",
+    accent: "#e6c88e",
   },
   {
     id: "plinko",
@@ -43,7 +43,7 @@ export const GAMES: GameMeta[] = [
     kicker: "13 корзин",
     description: "Шарик по колышкам падает в корзину с множителем.",
     category: "multipliers",
-    accent: "#7dd3fc",
+    accent: "#e6c88e",
   },
   {
     id: "mines",
@@ -51,7 +51,7 @@ export const GAMES: GameMeta[] = [
     kicker: "5 × 5",
     description: "Открывай клетки, обходи мины и забирай множитель.",
     category: "grid",
-    accent: "#7c9bff",
+    accent: "#e6c88e",
   },
   {
     id: "tower",
@@ -59,7 +59,7 @@ export const GAMES: GameMeta[] = [
     kicker: "Этажи",
     description: "Выбирай дверь на этаже и поднимайся выше.",
     category: "grid",
-    accent: "#ffb86b",
+    accent: "#e6c88e",
   },
   {
     id: "limbo",
@@ -67,7 +67,7 @@ export const GAMES: GameMeta[] = [
     kicker: "Цель",
     description: "Проверь, пробьёт ли случайный множитель твою цель.",
     category: "multipliers",
-    accent: "#f9a8d4",
+    accent: "#e6c88e",
   },
   {
     id: "dice",
@@ -75,7 +75,7 @@ export const GAMES: GameMeta[] = [
     kicker: "2d6",
     description: "Меньше, ровно или больше семи — на сумму кубиков.",
     category: "multipliers",
-    accent: "#ffd166",
+    accent: "#e6c88e",
   },
   {
     id: "hilo",
@@ -83,7 +83,7 @@ export const GAMES: GameMeta[] = [
     kicker: "Выше / ниже",
     description: "Угадывай следующую карту и множь ставку.",
     category: "cards",
-    accent: "#6ee7b7",
+    accent: "#e6c88e",
   },
   {
     id: "blackjack",
@@ -91,7 +91,7 @@ export const GAMES: GameMeta[] = [
     kicker: "21",
     description: "Набери 21 и обыграй дилера до 17.",
     category: "cards",
-    accent: "#fcd34d",
+    accent: "#e6c88e",
   },
   {
     id: "poker",
@@ -99,7 +99,7 @@ export const GAMES: GameMeta[] = [
     kicker: "5 карт",
     description: "Оставь нужные карты и побей дилера.",
     category: "cards",
-    accent: "#a5b4fc",
+    accent: "#e6c88e",
   },
   {
     id: "baccarat",
@@ -107,7 +107,7 @@ export const GAMES: GameMeta[] = [
     kicker: "Punto Banco",
     description: "Ставь на Игрока, Банкира или Ничью.",
     category: "cards",
-    accent: "#86efac",
+    accent: "#e6c88e",
   },
 ];
 
