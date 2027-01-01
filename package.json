@@ -9,7 +9,9 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dev:webapp": "vite --config webapp/vite.config.ts",
+    "build:webapp": "vite build --config webapp/vite.config.ts"
   },
   "engines": {
     "node": ">=20"
@@ -20,10 +22,18 @@
     "pngjs": "^7.0.0"
   },
   "devDependencies": {
+    "@fontsource-variable/golos-text": "^6.0.1",
+    "@fontsource-variable/unbounded": "^6.0.2",
     "@types/node": "^26.6.12",
     "@types/pngjs": "^6.0.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }

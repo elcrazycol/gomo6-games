@@ -1,0 +1,23 @@
+name: VPS Web Debug
+on: workflow_dispatch
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass
+          sshpass -p "$VPS_PASSWORD" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
+          set -x
+          cat /etc/os-release | head -4
+          which nginx caddy apache2 certbot cloudflared || true
+          systemctl list-units --type=service --state=running | head -30
+          ss -tlnp | head -30
+          ls -la /etc/nginx/sites-enabled /etc/nginx/conf.d /etc/caddy 2>/dev/null || true
+          ls -la /var/www /opt 2>/dev/null || true
+          dpkg -l | grep -E "nginx|caddy|certbot|rsync" || true
+          REMOTE
