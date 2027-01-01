@@ -15,10 +15,9 @@ export function TopBar({
   return (
     <header className="topbar">
       <button type="button" className="brand" onClick={() => onNavigate({ type: "lobby" })}>
-        <LogoMark size={32} />
+        <LogoMark size={34} />
         <span className="brand-text">
-          <strong>games</strong>
-          <span>club</span>
+          <strong>GAMES</strong>
         </span>
       </button>
 

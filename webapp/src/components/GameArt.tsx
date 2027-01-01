@@ -1,164 +1,301 @@
 import type { GameId } from "@/data/games";
 
-/** Mini signature illustrations for catalog cards; each game gets its own mark. */
+const DISPLAY = "Oswald Variable, Oswald, sans-serif";
+
+/** Bold color-blocked poster art for each game card. */
 export function GameArt({ game }: { game: GameId }) {
   switch (game) {
     case "crash":
       return (
-        <svg viewBox="0 0 120 72" className="game-art" aria-hidden="true">
-          <path d="M8 62 C36 58 62 44 88 14" stroke="currentColor" strokeWidth="2.5" fill="none" />
-          <path d="M8 62 C50 62 80 52 100 24" stroke="currentColor" strokeWidth="1" strokeDasharray="2 5" fill="none" opacity=".35" />
-          <g transform="translate(88 14) rotate(-36)">
-            <path d="M0 -9 L8 0 L0 9 L-5 0 Z" fill="currentColor" />
-            <path d="M-6 0 L-15 -4 L-12 0 L-15 4 Z" fill="currentColor" opacity=".55" />
+        <svg viewBox="0 0 320 150" className="game-art" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="cr-bg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#2B4BFF" />
+              <stop offset="1" stopColor="#141EA0" />
+            </linearGradient>
+          </defs>
+          <rect width="320" height="150" fill="url(#cr-bg)" />
+          <circle cx="242" cy="48" r="58" fill="#FF5A1F" />
+          <circle cx="242" cy="48" r="40" fill="#FF8B4D" opacity="0.55" />
+          {[[26, 24], [62, 18], [104, 30], [154, 16], [188, 34], [292, 26], [46, 56], [128, 52]].map(
+            ([x, y], i) => (
+              <circle key={i} cx={x} cy={y} r={i % 3 === 0 ? 2 : 1.3} fill="#F5F1E8" opacity="0.75" />
+            ),
+          )}
+          <path
+            d="M18 134 C78 128 130 102 182 74 C210 59 236 49 264 44"
+            fill="none"
+            stroke="#F5F1E8"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M18 134 C78 128 130 102 182 74 C210 59 236 49 264 44"
+            fill="none"
+            stroke="#FFD166"
+            strokeWidth="1.2"
+            strokeDasharray="2 7"
+            opacity="0.85"
+          />
+          <g transform="translate(252 42) rotate(-23) scale(0.62)">
+            <path d="M26 45 C12 34 -8 22 -40 45 C-8 68 12 56 26 45 Z" fill="#FFD166" />
+            <path d="M80 45 C58 8 12 6 -8 24 L-24 45 L-8 66 C12 84 58 82 80 45 Z" fill="#F5F1E8" />
+            <path d="M80 45 C63 19 42 9 22 10 L22 80 C42 81 63 71 80 45 Z" fill="#FF5A1F" />
+            <circle cx="34" cy="45" r="13" fill="#10131C" />
+            <circle cx="34" cy="45" r="8.5" fill="#7CD7FF" />
+            <path d="M-4 25 L-34 -2 C-42 10 -40 28 -30 38 Z" fill="#10131C" />
+            <path d="M-4 65 L-34 92 C-42 80 -40 62 -30 52 Z" fill="#10131C" />
           </g>
-          <circle cx="18" cy="54" r="1.4" fill="currentColor" opacity=".5" />
-          <circle cx="48" cy="46" r="1.2" fill="currentColor" opacity=".35" />
-          <circle cx="72" cy="30" r="1.2" fill="currentColor" opacity=".35" />
+          <text x="22" y="84" fontFamily={DISPLAY} fontWeight="700" fontSize="58" fill="#F5F1E8" letterSpacing="-1">
+            2.47
+          </text>
+          <text x="24" y="102" fontFamily={DISPLAY} fontWeight="500" fontSize="13" fill="#FFD166" letterSpacing="3">
+            CRASH
+          </text>
         </svg>
       );
     case "plinko":
       return (
-        <svg viewBox="0 0 120 72" className="game-art" aria-hidden="true">
-          {[0, 1, 2, 3, 4].map((row) =>
-            Array.from({ length: row + 1 }).map((_, i) => (
+        <svg viewBox="0 0 320 150" className="game-art" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="320" height="150" fill="#F5C84C" />
+          <circle cx="264" cy="36" r="62" fill="#F9D66F" />
+          {Array.from({ length: 5 }, (_, row) =>
+            Array.from({ length: row + 1 }, (_, i) => (
               <circle
                 key={`${row}-${i}`}
-                cx={60 + (i - row / 2) * 12}
-                cy={12 + row * 10}
-                r="1.7"
-                fill="currentColor"
-                opacity=".55"
+                cx={160 + (i - row / 2) * 28}
+                cy={22 + row * 19}
+                r="3.2"
+                fill="#101010"
               />
             )),
           )}
-          <circle cx="66" cy="44" r="4" fill="currentColor" />
-          {[0, 1, 2, 3, 4, 5].map((i) => (
+          <path d="M160 8 L142 66 L160 78 L180 58 Z" fill="#FF5A1F" opacity="0.25" />
+          <circle cx="148" cy="58" r="11" fill="#FF5A1F" />
+          <circle cx="144" cy="54" r="3.5" fill="#F5F1E8" opacity="0.7" />
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
             <rect
               key={i}
-              x={30 + i * 11}
-              y="59"
-              width="9"
-              height="7"
-              rx="1.5"
-              fill="currentColor"
-              opacity={i === 3 ? 1 : 0.25}
+              x={78 + i * 24}
+              y="116"
+              width="20"
+              height="24"
+              fill={i === 0 || i === 6 ? "#101010" : i === 3 ? "#FF5A1F" : "#F5F1E8"}
+              stroke="#101010"
+              strokeWidth="1.5"
             />
           ))}
+          <text x="22" y="38" fontFamily={DISPLAY} fontWeight="700" fontSize="20" fill="#101010" letterSpacing="1">
+            PLINKO
+          </text>
         </svg>
       );
     case "mines":
       return (
-        <svg viewBox="0 0 120 72" className="game-art" aria-hidden="true">
-          {[0, 1, 2].map((r) =>
-            [0, 1, 2].map((c) => (
-              <rect
-                key={`${r}-${c}`}
-                x={20 + c * 29}
-                y={4 + r * 23}
-                width="24"
-                height="19"
-                rx="2"
-                fill={r === 1 && c === 2 ? "currentColor" : "none"}
-                stroke="currentColor"
-                strokeWidth="1.2"
-                opacity={r === 1 && c === 2 ? 1 : 0.5}
-              />
-            )),
+        <svg viewBox="0 0 320 150" className="game-art" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="320" height="150" fill="#58B8FF" />
+          <path d="M0 150 L150 0 L320 0 L320 150 Z" fill="#7BC8FF" opacity="0.55" />
+          {[0, 1, 2, 3].map((row) =>
+            [0, 1, 2, 3].map((col) => {
+              const special = row === 1 && col === 2;
+              const filled = (row === 0 && col === 0) || (row === 2 && col === 3);
+              return (
+                <g key={`${row}-${col}`}>
+                  <rect
+                    x={38 + col * 44}
+                    y={16 + row * 30}
+                    width="38"
+                    height="26"
+                    fill={special ? "#FF5A1F" : filled ? "#101010" : "#F5F1E8"}
+                    stroke="#101010"
+                    strokeWidth="2"
+                  />
+                  {special ? (
+                    <path
+                      d="M57 22 L60.5 28 L67 29 L62 33.5 L63.5 40 L57 36.5 L50.5 40 L52 33.5 L47 29 L53.5 28 Z"
+                      fill="#101010"
+                    />
+                  ) : (
+                    <circle cx={57 + col * 44} cy={29 + row * 30} r="2.5" fill={filled ? "#F5F1E8" : "#101010"} opacity="0.6" />
+                  )}
+                </g>
+              );
+            }),
           )}
-          <path d="M74 45 l4 7 -4 7 -4 -7 Z" fill="var(--ink)" />
+          <text x="232" y="116" fontFamily={DISPLAY} fontWeight="700" fontSize="46" fill="#101010">
+            5×5
+          </text>
+          <text x="235" y="135" fontFamily={DISPLAY} fontWeight="500" fontSize="12" fill="#101010" letterSpacing="2.5">
+            MINES
+          </text>
         </svg>
       );
     case "tower":
       return (
-        <svg viewBox="0 0 120 72" className="game-art" aria-hidden="true">
-          {[0, 1, 2, 3].map((i) => (
-            <g key={i} opacity={1 - i * 0.16}>
-              <rect x={34 + i * 4} y={58 - i * 16} width={52 - i * 8} height="12" rx="2" fill="currentColor" opacity=".2" />
-              <rect x={48 + i * 2} y={60 - i * 16} width={12} height="8" rx="1" fill="currentColor" opacity=".75" />
-              <rect x={62} y={60 - i * 16} width={12} height="8" rx="1" fill="currentColor" />
+        <svg viewBox="0 0 320 150" className="game-art" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="320" height="150" fill="#FF8A5B" />
+          <circle cx="74" cy="120" r="78" fill="#FFA67F" />
+          {[0, 1, 2, 3, 4].map((i) => (
+            <g key={i}>
+              <rect
+                x={160 - (110 - i * 12) / 2 + (i % 2 === 0 ? -2 : 2)}
+                y={126 - i * 22}
+                width={110 - i * 12}
+                height="18"
+                fill={i === 4 ? "#101010" : i % 2 === 0 ? "#F5F1E8" : "#101010"}
+                stroke="#101010"
+                strokeWidth="2"
+              />
+              <rect
+                x={188 + (i % 2 === 0 ? 0 : 4)}
+                y={130 - i * 22}
+                width="16"
+                height="10"
+                fill="#FF8A5B"
+                stroke="#101010"
+                strokeWidth="1.5"
+              />
             </g>
           ))}
+          <text x="24" y="52" fontFamily={DISPLAY} fontWeight="700" fontSize="36" fill="#101010">
+            ↑
+          </text>
+          <text x="24" y="76" fontFamily={DISPLAY} fontWeight="500" fontSize="12" fill="#101010" letterSpacing="2.5">
+            TOWER
+          </text>
+          <text x="236" y="54" fontFamily={DISPLAY} fontWeight="700" fontSize="34" fill="#101010" transform="rotate(8 236 54)">
+            ×8
+          </text>
         </svg>
       );
     case "limbo":
       return (
-        <svg viewBox="0 0 120 72" className="game-art" aria-hidden="true">
-          <path d="M10 60 L110 60" stroke="currentColor" strokeWidth="1" opacity=".3" />
-          <path d="M20 54 C38 54 56 42 70 22" stroke="currentColor" strokeWidth="2.5" fill="none" />
-          <circle cx="70" cy="22" r="4" fill="currentColor" />
-          <path d="M84 40 h16 M92 32 v16" stroke="currentColor" strokeWidth="1.5" opacity=".45" />
-          <path d="M26 20 h18 M26 28 h10" stroke="currentColor" strokeWidth="1.5" opacity=".25" />
+        <svg viewBox="0 0 320 150" className="game-art" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="320" height="150" fill="#F286B0" />
+          <circle cx="276" cy="124" r="68" fill="#F6A3C2" />
+          <path d="M16 132 L304 18" stroke="#101010" strokeWidth="2" strokeDasharray="5 6" opacity="0.45" />
+          <text x="20" y="102" fontFamily={DISPLAY} fontWeight="700" fontSize="88" fill="#101010" letterSpacing="-4">
+            ×50
+          </text>
+          <circle cx="284" cy="32" r="14" fill="#FFD166" stroke="#101010" strokeWidth="2" />
+          <path d="M279 32 H289 M284 27 V37" stroke="#101010" strokeWidth="2" />
+          <text x="24" y="132" fontFamily={DISPLAY} fontWeight="500" fontSize="13" fill="#101010" letterSpacing="3">
+            LIMBO
+          </text>
         </svg>
       );
     case "dice":
       return (
-        <svg viewBox="0 0 120 72" className="game-art" aria-hidden="true">
-          <g transform="translate(36 32) rotate(-12)">
-            <rect x="-17" y="-17" width="34" height="34" rx="6" fill="none" stroke="currentColor" strokeWidth="1.8" />
-            <circle cx="-7" cy="-7" r="2.3" fill="currentColor" />
-            <circle cx="7" cy="7" r="2.3" fill="currentColor" />
-            <circle cx="7" cy="-7" r="2.3" fill="currentColor" />
+        <svg viewBox="0 0 320 150" className="game-art" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="320" height="150" fill="#FFD166" />
+          <path d="M0 120 C80 86 170 86 320 126 L320 150 L0 150 Z" fill="#FFBE3B" />
+          <g transform="translate(112 72) rotate(-12)">
+            <rect x="-36" y="-36" width="72" height="72" fill="#101010" />
+            <rect x="-36" y="-36" width="72" height="72" fill="#F5F1E8" stroke="#101010" strokeWidth="3" />
+            <circle cx="-17" cy="-17" r="6" fill="#101010" />
+            <circle cx="17" cy="-17" r="6" fill="#101010" />
+            <circle cx="0" cy="0" r="6" fill="#101010" />
+            <circle cx="-17" cy="17" r="6" fill="#101010" />
+            <circle cx="17" cy="17" r="6" fill="#101010" />
           </g>
-          <g transform="translate(78 38) rotate(11)">
-            <rect x="-17" y="-17" width="34" height="34" rx="6" fill="currentColor" />
-            <circle cx="-8" cy="-8" r="2.3" fill="var(--ink)" />
-            <circle cx="0" cy="0" r="2.3" fill="var(--ink)" />
-            <circle cx="8" cy="8" r="2.3" fill="var(--ink)" />
+          <g transform="translate(214 82) rotate(10)">
+            <rect x="-38" y="-38" width="76" height="76" fill="#101010" />
+            <circle cx="-18" cy="-18" r="6.5" fill="#FF5A1F" />
+            <circle cx="18" cy="18" r="6.5" fill="#FF5A1F" />
+            <circle cx="18" cy="-18" r="6.5" fill="#F5F1E8" />
+            <circle cx="-18" cy="18" r="6.5" fill="#F5F1E8" />
           </g>
+          <text x="20" y="36" fontFamily={DISPLAY} fontWeight="700" fontSize="24" fill="#101010">
+            2d6
+          </text>
         </svg>
       );
     case "hilo":
       return (
-        <svg viewBox="0 0 120 72" className="game-art" aria-hidden="true">
-          <g transform="translate(36 36) rotate(-9)">
-            <rect x="-15" y="-21" width="30" height="42" rx="3" fill="var(--bone)" />
-            <text x="0" y="3" textAnchor="middle" fontSize="16" fontWeight="700" fill="var(--ink)" fontFamily="Unbounded">7</text>
+        <svg viewBox="0 0 320 150" className="game-art" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="320" height="150" fill="#7DE0B8" />
+          <circle cx="40" cy="18" r="50" fill="#9AE9C8" />
+          <g transform="translate(108 76) rotate(-8)">
+            <rect x="-32" y="-44" width="64" height="88" fill="#101010" />
+            <rect x="-36" y="-48" width="64" height="88" fill="#F5F1E8" stroke="#101010" strokeWidth="2.5" />
+            <text x="-27" y="-25" fontFamily={DISPLAY} fontWeight="700" fontSize="22" fill="#101010">7</text>
+            <text x="0" y="20" textAnchor="middle" fontFamily={DISPLAY} fontWeight="700" fontSize="40" fill="#101010">♠</text>
           </g>
-          <g transform="translate(84 36) rotate(9)">
-            <rect x="-15" y="-21" width="30" height="42" rx="3" fill="currentColor" />
-            <path d="M0 -8 L7 4 H-7 Z" fill="var(--ink)" />
+          <g transform="translate(212 76) rotate(8)">
+            <rect x="-32" y="-44" width="64" height="88" fill="#FF5A1F" />
+            <rect x="-36" y="-48" width="64" height="88" fill="#101010" stroke="#101010" strokeWidth="2.5" />
+            <text x="-27" y="-25" fontFamily={DISPLAY} fontWeight="700" fontSize="22" fill="#F5F1E8">K</text>
+            <text x="0" y="20" textAnchor="middle" fontFamily={DISPLAY} fontWeight="700" fontSize="40" fill="#FF5A1F">♥</text>
           </g>
-          <path d="M58 16 l0 38 M52 21 l6-6 6 6" stroke="currentColor" strokeWidth="1.4" fill="none" opacity=".55" />
+          <path d="M160 128 L148 112 M160 128 L172 112" stroke="#101010" strokeWidth="3" strokeLinecap="round" />
+          <text x="268" y="132" fontFamily={DISPLAY} fontWeight="700" fontSize="42" fill="#101010">↕</text>
         </svg>
       );
     case "blackjack":
       return (
-        <svg viewBox="0 0 120 72" className="game-art" aria-hidden="true">
-          <g transform="translate(44 40) rotate(-14)">
-            <rect x="-18" y="-25" width="36" height="50" rx="4" fill="var(--bone)" />
-            <text x="-11" y="-11" fontSize="10" fontWeight="800" fill="var(--ink)" fontFamily="Unbounded">A</text>
-            <text x="0" y="7" textAnchor="middle" fontSize="15" fill="#c44536">♥</text>
+        <svg viewBox="0 0 320 150" className="game-art" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="320" height="150" fill="#F2B84B" />
+          <path d="M0 0 H320 V28 H0 Z" fill="#101010" />
+          <text x="16" y="21" fontFamily={DISPLAY} fontWeight="600" fontSize="13" fill="#F5F1E8" letterSpacing="4">
+            BLACKJACK
+          </text>
+          <text x="188" y="126" fontFamily={DISPLAY} fontWeight="700" fontSize="112" fill="#101010" letterSpacing="-5">
+            21
+          </text>
+          <g transform="translate(96 82) rotate(-12)">
+            <rect x="-30" y="-42" width="60" height="84" fill="#101010" />
+            <rect x="-34" y="-46" width="60" height="84" fill="#F5F1E8" stroke="#101010" strokeWidth="2.5" />
+            <text x="-25" y="-22" fontFamily={DISPLAY} fontWeight="700" fontSize="20" fill="#101010">A</text>
+            <text x="0" y="22" textAnchor="middle" fontFamily={DISPLAY} fontWeight="700" fontSize="38" fill="#FF5A1F">♥</text>
           </g>
-          <g transform="translate(76 40) rotate(10)">
-            <rect x="-18" y="-25" width="36" height="50" rx="4" fill="var(--bone)" />
-            <text x="-11" y="-11" fontSize="10" fontWeight="800" fill="var(--ink)" fontFamily="Unbounded">K</text>
-            <text x="0" y="7" textAnchor="middle" fontSize="15" fill="var(--ink)">♠</text>
+          <g transform="translate(148 88) rotate(9)">
+            <rect x="-30" y="-42" width="60" height="84" fill="#101010" />
+            <rect x="-34" y="-46" width="60" height="84" fill="#F5F1E8" stroke="#101010" strokeWidth="2.5" />
+            <text x="-25" y="-22" fontFamily={DISPLAY} fontWeight="700" fontSize="20" fill="#101010">K</text>
+            <text x="0" y="22" textAnchor="middle" fontFamily={DISPLAY} fontWeight="700" fontSize="38" fill="#101010">♣</text>
           </g>
         </svg>
       );
     case "poker":
       return (
-        <svg viewBox="0 0 120 72" className="game-art" aria-hidden="true">
-          {[-28, -14, 0, 14, 28].map((offset, i) => (
-            <g key={offset} transform={`translate(${60 + offset} 36) rotate(${(i - 2) * 6})`}>
-              <rect x="-11" y="-18" width="22" height="36" rx="3" fill={i === 2 ? "currentColor" : "var(--bone)"} opacity={i === 2 ? 0.85 : 0.75} />
+        <svg viewBox="0 0 320 150" className="game-art" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="320" height="150" fill="#9AA7FF" />
+          <circle cx="66" cy="116" r="58" fill="#B4BEFF" />
+          {[-34, -17, 0, 17, 34].map((offset, i) => (
+            <g key={offset} transform={`translate(${160 + offset} ${76 + Math.abs(offset) * 0.22}) rotate(${offset * 0.32})`}>
+              <rect x="-17" y="-25" width="34" height="50" fill="#101010" />
+              <rect x="-19" y="-27" width="34" height="50" fill={i === 2 ? "#FF5A1F" : "#F5F1E8"} stroke="#101010" strokeWidth="2" />
               {i === 2 ? (
-                <path d="M0 -6 C5 0 7 2 0 8 C-7 2 -5 0 0 -6Z" fill="var(--ink)" />
+                <text x="0" y="10" textAnchor="middle" fontFamily={DISPLAY} fontWeight="700" fontSize="26" fill="#101010">♥</text>
               ) : (
-                <rect x="-6" y="-12" width="12" height="7" rx="1" fill="var(--ink)" opacity=".25" />
+                <>
+                  <text x="-13" y="-13" fontFamily={DISPLAY} fontWeight="700" fontSize="11" fill="#101010">
+                    {["A", "K", "Q", "J"][i > 2 ? i - 1 : i] ?? "10"}
+                  </text>
+                  <circle cx="0" cy="6" r="5" fill="#101010" opacity="0.85" />
+                </>
               )}
             </g>
           ))}
+          <text x="20" y="34" fontFamily={DISPLAY} fontWeight="500" fontSize="12" fill="#101010" letterSpacing="3">
+            VIDEO POKER
+          </text>
         </svg>
       );
     case "baccarat":
       return (
-        <svg viewBox="0 0 120 72" className="game-art" aria-hidden="true">
-          <rect x="16" y="10" width="38" height="52" rx="3" fill="none" stroke="currentColor" strokeWidth="1.4" />
-          <text x="35" y="42" textAnchor="middle" fontSize="17" fontWeight="800" fill="currentColor" fontFamily="Unbounded">P</text>
-          <rect x="66" y="10" width="38" height="52" rx="3" fill="currentColor" opacity=".9" />
-          <text x="85" y="42" textAnchor="middle" fontSize="17" fontWeight="800" fill="var(--ink)" fontFamily="Unbounded">B</text>
+        <svg viewBox="0 0 320 150" className="game-art" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="320" height="150" fill="#7AC7A4" />
+          <circle cx="286" cy="26" r="44" fill="#9AD8BC" />
+          <rect x="42" y="24" width="104" height="104" fill="#101010" />
+          <rect x="48" y="30" width="92" height="92" fill="#F5F1E8" stroke="#101010" strokeWidth="2" />
+          <text x="94" y="98" textAnchor="middle" fontFamily={DISPLAY} fontWeight="700" fontSize="58" fill="#101010">P</text>
+          <rect x="172" y="24" width="104" height="104" fill="#FF5A1F" />
+          <rect x="178" y="30" width="92" height="92" fill="#101010" />
+          <text x="224" y="98" textAnchor="middle" fontFamily={DISPLAY} fontWeight="700" fontSize="58" fill="#FF5A1F">B</text>
+          <text x="16" y="20" fontFamily={DISPLAY} fontWeight="500" fontSize="12" fill="#101010" letterSpacing="2.5">
+            PUNTO BANCO
+          </text>
         </svg>
       );
   }

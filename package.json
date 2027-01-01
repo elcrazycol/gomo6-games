@@ -23,7 +23,11 @@
   },
   "devDependencies": {
     "@fontsource-variable/golos-text": "^6.0.1",
+    "@fontsource-variable/onest": "^6.0.2",
+    "@fontsource-variable/oswald": "^6.0.2",
     "@fontsource-variable/unbounded": "^6.0.2",
+    "@iconify-json/fluent-emoji": "^1.2.7",
+    "@iconify/react": "^6.0.5",
     "@types/node": "^26.6.12",
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.4",

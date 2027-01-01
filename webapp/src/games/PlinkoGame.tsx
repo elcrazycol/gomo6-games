@@ -142,7 +142,7 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
                   cx={CENTER_X + (peg - row / 2) * PITCH}
                   cy={14 + row * 18}
                   r={2.1}
-                  fill="rgba(240,235,221,0.5)"
+                  fill="rgba(245,241,232,0.5)"
                 />
               )),
             )}
@@ -152,8 +152,8 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
               const x = cx - BUCKET_W / 2;
               const isWinner = phase === "done" && bucket === index;
               const fill =
-                mult >= 5 ? "#d9f26b" : mult >= 1 ? "#1b5a44" : "#252a31";
-              const text = mult >= 5 ? "#06130f" : mult >= 1 ? "#f0ebdd" : "#8b9c93";
+                mult >= 5 ? "#F5C84C" : mult >= 1 ? "#2F55FF" : "#252A36";
+              const text = mult >= 5 ? "#10110F" : mult >= 1 ? "#F5F1E8" : "#9A9EA6";
               const label = `${Math.round(mult * 100) / 100}×`;
               return (
                 <g key={index} className={isWinner ? "plinko-bucket-win" : ""}>
@@ -164,7 +164,7 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
                     height={BUCKET_H}
                     rx={4}
                     fill={fill}
-                    stroke={isWinner ? "#f0ebdd" : "transparent"}
+                    stroke={isWinner ? "#F5F1E8" : "transparent"}
                     strokeWidth={isWinner ? 1.5 : 0}
                   />
                   <text
@@ -186,11 +186,11 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
                   const currentStep = Math.max(0, Math.min(PLINKO_ROWS, Math.round((ballPos.y - 8) / 19.6)));
                   return Array.from({ length: currentStep }, (_, i) => {
                     const p = stepPosition(steps, i);
-                    return <circle key={i} cx={p.x} cy={p.y} r={1.6} fill="#d9f26b" opacity={0.25} />;
+                    return <circle key={i} cx={p.x} cy={p.y} r={1.6} fill="#FF5A1F" opacity={0.25} />;
                   });
                 })()}
-                <circle cx={ballPos.x} cy={ballPos.y} r={5.5} fill="#d9f26b" />
-                <circle cx={ballPos.x} cy={ballPos.y} r={2.4} fill="#f0ebdd" />
+                <circle cx={ballPos.x} cy={ballPos.y} r={5.5} fill="#FF5A1F" />
+                <circle cx={ballPos.x} cy={ballPos.y} r={2.4} fill="#F5F1E8" />
               </>
             ) : null}
           </svg>

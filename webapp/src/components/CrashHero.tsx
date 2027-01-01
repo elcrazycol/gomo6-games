@@ -1,174 +1,116 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
+import { RocketIcon } from "./Rocket";
 
-/** Animated lobby hero: looping rocket trajectory with a live multiplier. */
+function pointAt(progress: number): { x: number; y: number } {
+  const p = Math.max(0, Math.min(1, progress));
+  return { x: 11 + p * 76, y: 88 - Math.pow(p, 0.86) * 67 };
+}
+
+function makePath(progress: number): string {
+  const steps = Math.max(2, Math.floor(progress * 40));
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const pt = pointAt((progress * i) / steps);
+    return `${i === 0 ? "M" : "L"}${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`;
+  }).join(" ");
+}
+
+/** Lobby hero art: looping rocket flight with live multiplier. */
 export function CrashHero() {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const multRef = useRef<HTMLSpanElement | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [flying, setFlying] = useState(true);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
     let raf = 0;
-    let width = 0;
-    let height = 0;
-
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      width = Math.max(1, rect.width);
-      height = Math.max(1, rect.height);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-
-    const stars = Array.from({ length: 54 }, (_, i) => ({
-      x: ((i * 137.5) % 100) / 100,
-      y: ((i * 71.3) % 100) / 100,
-      r: i % 7 === 0 ? 1.5 : 1,
-      a: 0.15 + ((i * 19) % 43) / 100,
-    }));
-
-    const cycleMs = 4600;
-    const pauseMs = 850;
+    const cycleMs = 4700;
+    const pauseMs = 800;
     const start = performance.now();
-    let lastText = "";
-
-    const pointAt = (progress: number, w: number, h: number) => {
-      const p = Math.max(0, Math.min(1, progress));
-      return {
-        x: w * 0.09 + p * w * 0.78,
-        y: h * 0.83 - Math.pow(p, 0.82) * h * 0.67,
-      };
-    };
-
-    const draw = (now: number) => {
+    const tick = (now: number) => {
       const elapsed = now - start;
-      const total = cycleMs + pauseMs;
-      const inCycle = elapsed % total;
-      const flying = inCycle < cycleMs;
-      const progress = flying ? inCycle / cycleMs : 1;
-      const multiplier = flying ? Math.exp(progress * 1.9) : 1;
-
-      ctx.clearRect(0, 0, width, height);
-
-      for (const star of stars) {
-        ctx.globalAlpha = star.a;
-        ctx.fillStyle = "#dce8f5";
-        ctx.beginPath();
-        ctx.arc(star.x * width, star.y * height, star.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-
-      // faint grid
-      ctx.strokeStyle = "rgba(124, 215, 255, 0.08)";
-      ctx.lineWidth = 1;
-      for (let i = 1; i < 5; i++) {
-        const y = (height / 5) * i;
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
-        ctx.stroke();
-      }
-
-      // trail
-      if (flying) {
-        const steps = Math.max(2, Math.floor(progress * 54));
-        ctx.beginPath();
-        for (let i = 0; i <= steps; i++) {
-          const p = pointAt((progress * i) / steps, width, height);
-          if (i === 0) ctx.moveTo(p.x, p.y);
-          else ctx.lineTo(p.x, p.y);
-        }
-        const grad = ctx.createLinearGradient(width * 0.09, 0, width * 0.87, 0);
-        grad.addColorStop(0, "rgba(255, 92, 53, 0.05)");
-        grad.addColorStop(1, "rgba(255, 92, 53, 0.95)");
-        ctx.strokeStyle = grad;
-        ctx.lineWidth = 2.5;
-        ctx.lineCap = "round";
-        ctx.stroke();
-
-        // glow dots along path
-        for (let i = 3; i <= steps; i += 7) {
-          const p = pointAt((progress * i) / steps, width, height);
-          ctx.fillStyle = "rgba(255, 138, 76, 0.55)";
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      const pos = pointAt(progress, width, height);
-      const angle = -Math.PI / 4.2;
-      ctx.save();
-      ctx.translate(pos.x, pos.y);
-      ctx.rotate(angle);
-      if (flying) {
-        const flame = ctx.createLinearGradient(-14, 0, -36, 0);
-        flame.addColorStop(0, "#ffd36b");
-        flame.addColorStop(1, "rgba(255, 92, 53, 0)");
-        ctx.fillStyle = flame;
-        ctx.beginPath();
-        ctx.moveTo(-12, -5);
-        ctx.lineTo(-34 - Math.sin(now / 37) * 5, 0);
-        ctx.lineTo(-12, 5);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.fillStyle = flying ? "#f2efe7" : "rgba(242, 239, 231, 0.35)";
-      ctx.beginPath();
-      ctx.moveTo(17, 0);
-      ctx.lineTo(-8, -7);
-      ctx.lineTo(-12, 0);
-      ctx.lineTo(-8, 7);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#ff5c35";
-      ctx.beginPath();
-      ctx.moveTo(-5, -7);
-      ctx.lineTo(-15, -15);
-      ctx.lineTo(-9, -4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-5, 7);
-      ctx.lineTo(-15, 15);
-      ctx.lineTo(-9, 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#06130f";
-      ctx.beginPath();
-      ctx.arc(4, 0, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      const text = flying ? `×${multiplier.toFixed(2)}` : "×1.00";
-      if (multRef.current && text !== lastText) {
-        multRef.current.textContent = text;
-        multRef.current.dataset.state = flying ? "fly" : "idle";
-        lastText = text;
-      }
-      raf = requestAnimationFrame(draw);
+      const inCycle = elapsed % (cycleMs + pauseMs);
+      const active = inCycle < cycleMs;
+      setFlying(active);
+      setProgress(active ? inCycle / cycleMs : 1);
+      raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(draw);
-    return () => {
-      cancelAnimationFrame(raf);
-      observer.disconnect();
-    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, []);
+
+  const mult = flying ? Math.exp(progress * 2.05) : 1;
+  const p = flying ? progress : 1;
+  const pos = pointAt(p);
+  const angle = -18 - p * 20;
 
   return (
     <div className="crash-hero-art" aria-hidden="true">
-      <canvas ref={canvasRef} className="crash-hero-canvas" />
-      <span ref={multRef} className="hero-live-mult">
-        ×1.00
-      </span>
+      <svg viewBox="0 0 560 340" preserveAspectRatio="xMidYMid slice" className="crash-hero-svg">
+        <defs>
+          <linearGradient id="hero-sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#1A2DD6" />
+            <stop offset="0.56" stopColor="#1322A8" />
+            <stop offset="1" stopColor="#0B145C" />
+          </linearGradient>
+          <radialGradient id="hero-sun" cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0" stopColor="#FF8B4D" />
+            <stop offset="1" stopColor="#FF5A1F" />
+          </radialGradient>
+        </defs>
+        <rect width="560" height="340" fill="url(#hero-sky)" />
+        <circle cx="434" cy="98" r="80" fill="url(#hero-sun)" />
+        <circle cx="434" cy="98" r="112" fill="none" stroke="#F5C84C" strokeWidth="1.2" opacity="0.34" />
+        <circle cx="434" cy="98" r="148" fill="none" stroke="#F5F1E8" strokeWidth="1" opacity="0.16" />
+        {Array.from({ length: 46 }, (_, i) => {
+          const x = (((i * 137.5) % 100) / 100) * 560;
+          const y = (((i * 71.3) % 100) / 100) * 280;
+          const r = i % 7 === 0 ? 2 : 1.2;
+          return <circle key={i} cx={x} cy={y} r={r} fill="#F5F1E8" opacity={0.22 + ((i * 13) % 45) / 100} />;
+        })}
+      </svg>
+
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="hero-trail-svg">
+        <path
+          d="M11 88 C 32 83 58 62 87 21"
+          fill="none"
+          stroke="#F5F1E8"
+          strokeWidth="1.4"
+          strokeDasharray="2 7"
+          vectorEffect="non-scaling-stroke"
+          opacity="0.32"
+        />
+        {flying ? (
+          <>
+            <path
+              d={makePath(p)}
+              fill="none"
+              stroke="#FF7A2F"
+              strokeWidth="12"
+              vectorEffect="non-scaling-stroke"
+              opacity="0.18"
+              strokeLinecap="round"
+            />
+            <path
+              d={makePath(p)}
+              fill="none"
+              stroke="#FFD166"
+              strokeWidth="3.2"
+              vectorEffect="non-scaling-stroke"
+              strokeLinecap="round"
+            />
+          </>
+        ) : null}
+      </svg>
+
+      <div
+        className={`hero-rocket-wrap ${flying ? "is-flying" : ""}`}
+        style={{
+          left: `${pos.x}%`,
+          top: `${pos.y}%`,
+          transform: `translate(-50%, -50%) rotate(${angle}deg)`,
+        }}
+      >
+        <RocketIcon className="hero-rocket" />
+      </div>
+      <span className={`hero-live-mult ${flying ? "is-flying" : ""}`}>×{mult.toFixed(2)}</span>
     </div>
   );
 }

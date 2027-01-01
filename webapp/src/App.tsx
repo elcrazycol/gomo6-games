@@ -40,6 +40,10 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  useEffect(() => {
+    document.body.classList.toggle("is-game", view.type === "game");
+  }, [view.type]);
+
   const navigate = (next: AppView) => {
     const hash = hashForView(next);
     if (window.location.hash !== hash) {

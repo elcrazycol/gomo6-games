@@ -6,12 +6,13 @@ import {
   crashTimeMs,
 } from "@engine/crash/engine";
 import { BetDock, GameShell } from "@/components/GameShell";
+import { RocketBurst, RocketIcon } from "@/components/Rocket";
 import { ActionButton, OutcomeBanner, StakePicker } from "@/components/ui";
 import { RTP } from "@/data/games";
-import { formatDrops, formatMult, formatSigned, formatSignedDrops } from "@/lib/format";
+import { formatDrops, formatMult, formatSignedDrops } from "@/lib/format";
 import { haptic } from "@/lib/gomo";
-import { useGameStore } from "@/state/store";
 import { useAbandonGuard } from "@/state/useAbandonGuard";
+import { useGameStore } from "@/state/store";
 
 type Phase = "idle" | "flying" | "crashed" | "cashed";
 
@@ -23,14 +24,34 @@ interface CrashOutcome {
 
 const MAX_MULT = 250;
 
+const STARS = Array.from({ length: 64 }, (_, i) => ({
+  left: ((i * 137.5) % 1000) / 10,
+  top: ((i * 71.3) % 1000) / 10,
+  size: i % 9 === 0 ? 2.6 : i % 4 === 0 ? 1.8 : 1.2,
+  opacity: 0.18 + ((i * 17) % 50) / 100,
+}));
+
 function progressFor(multiplier: number): number {
   return Math.max(0, Math.min(1, Math.log(Math.max(1, multiplier)) / Math.log(20)));
 }
 
-function pointAt(progress: number, w: number, h: number): { x: number; y: number } {
+/** Percent-based coordinates (0..100) so the scene fits any viewport. */
+function pointAt(progress: number): { x: number; y: number } {
   const p = Math.max(0, Math.min(1, progress));
-  return { x: w * 0.08 + p * w * 0.82, y: h * 0.84 - Math.pow(p, 0.82) * h * 0.68 };
+  return { x: 13 + p * 70, y: 84 - Math.pow(p, 0.86) * 62 };
 }
+
+function makePath(progress: number, stepsOverride?: number): string {
+  const p = Math.max(0, Math.min(1, progress));
+  if (p <= 0) return "";
+  const steps = stepsOverride ?? Math.max(2, Math.floor(p * 48));
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const pt = pointAt((p * i) / steps);
+    return `${i === 0 ? "M" : "L"}${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`;
+  }).join(" ");
+}
+
+const GUIDE_PATH = makePath(1, 48);
 
 export function CrashGame({ onBack }: { onBack: () => void }) {
   const { beginRound, settleRound } = useGameStore();
@@ -42,178 +63,16 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
   const [history, setHistory] = useState<number[]>([]);
   const [message, setMessage] = useState<string | null>(null);
 
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const sizeRef = useRef({ width: 640, height: 300, dpr: 1 });
   const rafRef = useRef<number | null>(null);
   const crashPointRef = useRef<number>(1.96);
   const startedAtRef = useRef<number>(0);
-  const stateRef = useRef({ multiplier: 1, crashed: false, active: false });
-
-  const paint = useCallback((mult: number, crashed: boolean, active: boolean) => {
-    stateRef.current = { multiplier: mult, crashed, active };
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const { width, height, dpr } = sizeRef.current;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-
-    // stars
-    for (let i = 0; i < 68; i++) {
-      const x = ((i * 137.5) % 100) / 100 * width;
-      const y = ((i * 71.3) % 100) / 100 * height;
-      const r = i % 8 === 0 ? 1.5 : 1;
-      ctx.globalAlpha = 0.14 + ((i * 17) % 40) / 100;
-      ctx.fillStyle = "#dce8f5";
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    // grid
-    ctx.strokeStyle = "rgba(124, 215, 255, 0.07)";
-    ctx.lineWidth = 1;
-    for (let i = 1; i < 6; i++) {
-      const y = (height / 6) * i;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-      ctx.stroke();
-    }
-    for (let i = 1; i < 8; i++) {
-      const x = (width / 8) * i;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
-      ctx.stroke();
-    }
-
-    const shownMult = active || crashed ? mult : 1;
-    const progress = active || crashed ? progressFor(shownMult) : 0;
-    const end = pointAt(progress, width, height);
-
-    if (progress > 0) {
-      const steps = Math.max(2, Math.floor(progress * 55));
-      ctx.beginPath();
-      for (let i = 0; i <= steps; i++) {
-        const p = pointAt((progress * i) / steps, width, height);
-        if (i === 0) ctx.moveTo(p.x, p.y);
-        else ctx.lineTo(p.x, p.y);
-      }
-      const grad = ctx.createLinearGradient(width * 0.08, 0, end.x, 0);
-      if (crashed) {
-        grad.addColorStop(0, "rgba(255, 92, 53, 0.08)");
-        grad.addColorStop(1, "rgba(255, 92, 53, 0.95)");
-      } else {
-        grad.addColorStop(0, "rgba(217, 242, 107, 0.08)");
-        grad.addColorStop(1, "rgba(217, 242, 107, 0.95)");
-      }
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = "round";
-      ctx.stroke();
-
-      for (let i = 4; i <= steps; i += 8) {
-        const p = pointAt((progress * i) / steps, width, height);
-        ctx.fillStyle = crashed ? "rgba(255, 138, 76, 0.5)" : "rgba(217, 242, 107, 0.45)";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    if (crashed) {
-      // burst
-      for (let i = 0; i < 12; i++) {
-        const a = (Math.PI * 2 * i) / 12;
-        const len = i % 2 === 0 ? 30 : 17;
-        ctx.strokeStyle = "#ff8a4c";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(end.x + Math.cos(a) * 8, end.y + Math.sin(a) * 8);
-        ctx.lineTo(end.x + Math.cos(a) * len, end.y + Math.sin(a) * len);
-        ctx.stroke();
-      }
-      ctx.fillStyle = "#ff5c35";
-      ctx.beginPath();
-      ctx.arc(end.x, end.y, 17, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#ffd36b";
-      ctx.beginPath();
-      ctx.arc(end.x, end.y, 8, 0, Math.PI * 2);
-      ctx.fill();
-      return;
-    }
-
-    const pos = pointAt(progress, width, height);
-    ctx.save();
-    ctx.translate(pos.x, pos.y);
-    ctx.rotate(-Math.PI / 4.2);
-    if (active) {
-      const flame = ctx.createLinearGradient(-12, 0, -38, 0);
-      flame.addColorStop(0, "#ffd36b");
-      flame.addColorStop(1, "rgba(255, 92, 53, 0)");
-      ctx.fillStyle = flame;
-      ctx.beginPath();
-      ctx.moveTo(-12, -5);
-      ctx.lineTo(-38 - Math.sin(performance.now() / 28) * 5, 0);
-      ctx.lineTo(-12, 5);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.fillStyle = active ? "#f2efe7" : "rgba(242, 239, 231, 0.4)";
-    ctx.beginPath();
-    ctx.moveTo(19, 0);
-    ctx.lineTo(-9, -8);
-    ctx.lineTo(-13, 0);
-    ctx.lineTo(-9, 8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#ff5c35";
-    ctx.beginPath();
-    ctx.moveTo(-5, -8);
-    ctx.lineTo(-16, -17);
-    ctx.lineTo(-10, -4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-5, 8);
-    ctx.lineTo(-16, 17);
-    ctx.lineTo(-10, 4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#06130f";
-    ctx.beginPath();
-    ctx.arc(4, 0, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }, []);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const width = Math.max(1, rect.width);
-      const height = Math.max(1, rect.height);
-      sizeRef.current = { width, height, dpr };
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      const s = stateRef.current;
-      paint(s.multiplier, s.crashed, s.active);
-    };
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
     return () => {
-      observer.disconnect();
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     };
-  }, [paint]);
+  }, []);
 
   const finishCrash = useCallback(
     (cp: number, roundStake: number) => {
@@ -228,10 +87,9 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
         multiplier: cp,
         detail: `краш на ${formatMult(cp)}`,
       });
-      paint(cp, true, false);
       haptic("error");
     },
-    [paint, settleRound],
+    [guard, settleRound],
   );
 
   const start = () => {
@@ -249,7 +107,6 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
     crashPointRef.current = cp;
     const started = performance.now();
     startedAtRef.current = started;
-    paint(1, false, true);
     haptic("tap");
 
     const loop = (now: number) => {
@@ -258,9 +115,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
         finishCrash(cp, stake);
         return;
       }
-      const mult = crashMultiplierAt(elapsed);
-      setMultiplier(mult);
-      paint(mult, false, true);
+      setMultiplier(crashMultiplierAt(elapsed));
       rafRef.current = requestAnimationFrame(loop);
     };
     rafRef.current = requestAnimationFrame(loop);
@@ -286,18 +141,23 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
       multiplier: mult,
       detail: `кэшаут на ${formatMult(mult)}`,
     });
-    paint(mult, false, false);
     haptic("success");
   };
 
   const livePayout = crashPayout(stake, Math.max(1, multiplier));
   const flying = phase === "flying";
+  const crashed = phase === "crashed";
+  const active = phase !== "idle";
+  const shownMult = crashed && outcome ? outcome.multiplier : multiplier;
+  const progress = active ? progressFor(shownMult) : 0;
+  const pos = pointAt(progress);
+  const angle = -16 - progress * 20;
   const statusLabel =
     phase === "idle"
       ? "готов к взлёту"
       : flying
         ? "множитель растёт"
-        : phase === "crashed"
+        : crashed
           ? "ракета взорвалась"
           : "ставка забрана";
 
@@ -318,29 +178,98 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
             ))
           )}
         </div>
-        <div className="crash-canvas-wrap">
-          <canvas ref={canvasRef} className="crash-canvas" />
+
+        <div className="crash-scene-wrap">
+          <div className="crash-planet" aria-hidden="true" />
+          <div className="crash-horizon" aria-hidden="true" />
+          <div className="crash-stars" aria-hidden="true">
+            {STARS.map((star, i) => (
+              <span
+                key={i}
+                style={{
+                  left: `${star.left}%`,
+                  top: `${star.top}%`,
+                  width: star.size,
+                  height: star.size,
+                  opacity: star.opacity,
+                }}
+              />
+            ))}
+          </div>
+
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="crash-trail-svg" aria-hidden="true">
+            <path
+              d={GUIDE_PATH}
+              fill="none"
+              stroke="#F5F1E8"
+              strokeWidth="1.2"
+              strokeDasharray="2 8"
+              vectorEffect="non-scaling-stroke"
+              opacity="0.24"
+            />
+            {active && progress > 0 ? (
+              <>
+                <path
+                  d={makePath(progress)}
+                  fill="none"
+                  stroke="#FF5A1F"
+                  strokeWidth="14"
+                  vectorEffect="non-scaling-stroke"
+                  opacity="0.16"
+                  strokeLinecap="round"
+                />
+                <path
+                  d={makePath(progress)}
+                  fill="none"
+                  stroke="#FFD166"
+                  strokeWidth="3.4"
+                  vectorEffect="non-scaling-stroke"
+                  strokeLinecap="round"
+                />
+              </>
+            ) : null}
+          </svg>
+
+          {crashed ? (
+            <div
+              className="crash-burst-wrap"
+              style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+              aria-hidden="true"
+            >
+              <RocketBurst className="crash-burst" />
+            </div>
+          ) : (
+            <div
+              className={`crash-rocket-wrap ${flying ? "is-flying" : ""}`}
+              style={{
+                left: `${pos.x}%`,
+                top: `${pos.y}%`,
+                transform: `translate(-50%, -50%) rotate(${angle}deg)`,
+              }}
+              aria-hidden="true"
+            >
+              <RocketIcon className="crash-rocket" />
+            </div>
+          )}
+
           <div className="crash-hud">
             <span className="crash-status">{statusLabel}</span>
             <strong
               className={[
                 "crash-multiplier",
-                phase === "crashed" ? "is-crashed" : "",
+                crashed ? "is-crashed" : "",
                 phase === "cashed" ? "is-cashed" : "",
               ].join(" ")}
             >
-              {formatMult(phase === "crashed" && outcome ? outcome.multiplier : multiplier)}
+              {formatMult(shownMult)}
             </strong>
           </div>
         </div>
+
         {outcome ? (
           <OutcomeBanner
             tone={outcome.win ? "win" : "lose"}
-            title={
-              outcome.win
-                ? formatSignedDrops(outcome.payout - stake)
-                : formatSignedDrops(-stake)
-            }
+            title={outcome.win ? formatSignedDrops(outcome.payout - stake) : formatSignedDrops(-stake)}
             subtitle={
               outcome.win
                 ? `кэшаут на ${formatMult(outcome.multiplier)} · выплата ${formatDrops(outcome.payout)}`
