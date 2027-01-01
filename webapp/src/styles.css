@@ -1580,48 +1580,41 @@ button:focus-visible {
   100% { transform: translateY(-50%) scale(1); }
 }
 
-.crash-bar-track {
+.crash-plot {
   position: absolute;
-  left: 50%;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  transform: translateX(-50%);
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.06);
+  inset: 0 46px 0 0;
+  color: var(--blue);
+  transition: color 160ms ease;
 }
 
-.crash-bar-fill {
+.crash-chart-svg {
   position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: calc(3px + var(--p, 0) * 4px);
-  transform: translateX(-50%);
-  border-radius: 999px;
-  background: linear-gradient(180deg, #64d2ff, var(--blue));
-  box-shadow: 0 0 18px rgba(0, 113, 227, calc(0.12 + var(--p, 0) * 0.35));
-  transition: background 160ms ease;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 3px 8px rgba(0, 113, 227, 0.28));
+  transition: filter 160ms ease;
 }
 
-.crash-bar-dot {
+.crash-dot {
   position: absolute;
-  left: 50%;
   z-index: 2;
   width: 16px;
   height: 16px;
-  margin-left: -8px;
-  margin-bottom: -8px;
   border-radius: 50%;
   color: var(--blue);
   background: currentColor;
   border: 3px solid #fff;
   box-shadow: 0 2px 14px rgba(0, 113, 227, 0.5);
+  transform: translate(-50%, 50%);
   scale: calc(0.82 + var(--p, 0) * 0.5);
   transition: background 160ms ease;
   will-change: scale;
 }
 
-.crash-bar-dot::after {
+.crash-dot::after {
   content: "";
   position: absolute;
   inset: -9px;
@@ -1638,31 +1631,35 @@ button:focus-visible {
   100% { transform: scale(2.4); opacity: 0; }
 }
 
-.stage-crash-game.is-crashed .crash-bar-fill {
-  background: var(--red);
-  box-shadow: 0 0 18px rgba(255, 59, 48, 0.35);
+.stage-crash-game.is-crashed .crash-plot {
+  color: var(--red);
 }
 
-.stage-crash-game.is-crashed .crash-bar-dot {
-  color: var(--red);
+.stage-crash-game.is-crashed .crash-chart-svg {
+  filter: drop-shadow(0 3px 8px rgba(255, 59, 48, 0.3));
+}
+
+.stage-crash-game.is-crashed .crash-dot {
   box-shadow: 0 2px 14px rgba(255, 59, 48, 0.5);
 }
 
-.stage-crash-game.is-crashed .crash-bar-dot::after {
+.stage-crash-game.is-crashed .crash-dot::after {
   animation: dotBurst 520ms ease-out forwards;
 }
 
-.stage-crash-game.is-cashed .crash-bar-fill {
-  background: var(--green);
-  box-shadow: 0 0 18px rgba(36, 138, 61, 0.32);
+.stage-crash-game.is-cashed .crash-plot {
+  color: var(--green);
 }
 
-.stage-crash-game.is-cashed .crash-bar-dot {
-  color: var(--green);
+.stage-crash-game.is-cashed .crash-chart-svg {
+  filter: drop-shadow(0 3px 8px rgba(36, 138, 61, 0.28));
+}
+
+.stage-crash-game.is-cashed .crash-dot {
   box-shadow: 0 2px 14px rgba(36, 138, 61, 0.5);
 }
 
-.stage-crash-game.is-cashed .crash-bar-dot::after {
+.stage-crash-game.is-cashed .crash-dot::after {
   animation: dotBurst 620ms ease-out forwards;
 }
 

@@ -209,9 +209,40 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
                 </div>
               );
             })}
-            <div className="crash-bar-track">
-              <span className="crash-bar-fill" style={{ height: `${progress * 100}%` }} />
-              <span className="crash-bar-dot" style={{ bottom: `${progress * 100}%` }} />
+            <div className="crash-plot">
+              <svg
+                className="crash-chart-svg"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id="crashArea" x1="0" y1="1" x2="0" y2="0">
+                    <stop offset="0%" stopColor="currentColor" stopOpacity="0.16" />
+                    <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                {progress > 0 ? (
+                  <>
+                    <path
+                      d={`M 0 100 L ${progress * 100} ${100 - progress * 100} L 100 100 Z`}
+                      fill="url(#crashArea)"
+                    />
+                    <path
+                      d={`M 0 100 L ${progress * 100} ${100 - progress * 100}`}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="3.2"
+                      strokeLinecap="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </>
+                ) : null}
+              </svg>
+              <span
+                className="crash-dot"
+                style={{ left: `${progress * 100}%`, bottom: `${progress * 100}%` }}
+              />
             </div>
           </div>
         </div>
