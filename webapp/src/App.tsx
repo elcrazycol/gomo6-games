@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BottomNav, TopBar } from "@/components/Navigation";
+import { BottomNav } from "@/components/Navigation";
 import { GAME_BY_ID, type GameId } from "@/data/games";
 import { Lobby } from "@/screens/Lobby";
 import { Profile } from "@/screens/Profile";
@@ -80,8 +80,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
-      <TopBar view={view} onNavigate={navigate} />
+    <div className={`app-shell ${view.type === "profile" ? "is-profile" : ""}`}>
       {view.type === "lobby" ? (
         <Lobby
           onOpenGame={(gameId) => navigate({ type: "game", gameId })}

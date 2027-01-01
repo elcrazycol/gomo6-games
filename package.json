@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/golos-text": "^6.0.1",
+    "@fontsource-variable/manrope": "^6.0.0",
     "@fontsource-variable/onest": "^6.0.2",
     "@fontsource-variable/oswald": "^6.0.2",
     "@fontsource-variable/unbounded": "^6.0.2",

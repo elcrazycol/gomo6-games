@@ -1,9 +1,12 @@
 import { useMemo, useState } from "react";
 import { CATEGORY_LABELS, GAMES, type GameCategory, type GameId } from "@/data/games";
+import { Avatar } from "@/components/Avatar";
 import { CrashHero } from "@/components/CrashHero";
 import { GameArt } from "@/components/GameArt";
-import { Icon } from "@/components/Icons";
+import { Icon, LogoMark } from "@/components/Icons";
+import { BalanceBadge } from "@/components/ui";
 import { haptic } from "@/lib/gomo";
+import { useGameStore } from "@/state/store";
 
 type Filter = "all" | "cards" | "multipliers" | "grid";
 
@@ -21,6 +24,7 @@ export function Lobby({
   onOpenGame: (gameId: GameId) => void;
   onOpenProfile: () => void;
 }) {
+  const { balance, identity, topUpDemo } = useGameStore();
   const [filter, setFilter] = useState<Filter>("all");
   const games = useMemo(() => {
     if (filter === "all") return GAMES;
@@ -30,39 +34,59 @@ export function Lobby({
   return (
     <main className="lobby">
       <section className="hero">
-        <div className="hero-copy">
-          <span className="hero-kicker">Ракета · до ×250</span>
-          <h1>
-            Краш
-            <span>успей забрать</span>
-          </h1>
-          <p>
-            Множитель растёт с каждой секундой. Жми «Забрать» до взрыва — или
-            смотри, как ставка сгорает.
-          </p>
-          <button
-            type="button"
-            className="hero-cta"
-            onClick={() => {
-              haptic("tap");
-              onOpenGame("crash");
-            }}
-          >
-            <span>Запустить ракету</span>
-            <Icon name="arrowRight" size={18} />
-          </button>
+        <div className="hero-top">
+          <div className="hero-brand">
+            <LogoMark size={30} />
+            <span>G6 Games</span>
+          </div>
+          <div className="hero-account">
+            <BalanceBadge balance={balance} onTopUp={() => topUpDemo()} />
+            <button
+              type="button"
+              className="hero-avatar"
+              onClick={onOpenProfile}
+              aria-label="Профиль"
+            >
+              <Avatar
+                name={identity.displayName}
+                username={identity.username}
+                url={identity.avatarUrl}
+                size={36}
+              />
+            </button>
+          </div>
         </div>
-        <CrashHero />
-        <span className="hero-index" aria-hidden="true">
-          01
-        </span>
+
+        <div className="hero-body">
+          <div className="hero-copy">
+            <span className="hero-kicker">Ракета · до ×250</span>
+            <h1>Краш</h1>
+            <p className="hero-tagline">Успей забрать до взрыва</p>
+            <p className="hero-text">
+              Множитель растёт с каждой секундой. Забирай выплату, пока ракета
+              не взорвалась — или ставка сгорит.
+            </p>
+            <button
+              type="button"
+              className="hero-cta"
+              onClick={() => {
+                haptic("tap");
+                onOpenGame("crash");
+              }}
+            >
+              <span>Играть</span>
+              <Icon name="arrowRight" size={18} />
+            </button>
+          </div>
+          <CrashHero />
+        </div>
       </section>
 
       <section className="catalog">
         <header className="section-head">
           <div>
             <span className="section-kicker">10 игр · RTP 98%</span>
-            <h2>Выбирай стол</h2>
+            <h2>Выбирай игру</h2>
           </div>
           <div className="filter-row" role="group" aria-label="Категории игр">
             {FILTERS.map((item) => (
@@ -106,7 +130,7 @@ export function Lobby({
                   <p>{game.description}</p>
                 </div>
                 <span className="game-card-arrow">
-                  <Icon name="arrowRight" size={17} />
+                  <Icon name="arrowRight" size={16} />
                 </span>
               </div>
             </button>
@@ -115,7 +139,7 @@ export function Lobby({
       </section>
 
       <footer className="lobby-footer">
-        <span>G6 GAMES · демо-режим</span>
+        <span>G6 Games · демо-режим</span>
         <button type="button" onClick={onOpenProfile}>
           Профиль и статистика
           <Icon name="arrowRight" size={14} />
