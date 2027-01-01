@@ -122,17 +122,15 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
           <span>12 рядов · 13 корзин</span>
           <span className="stage-meta-accent">{riskPreset.label} риск</span>
         </div>
-        <div className="plinko-history">
-          {history.length === 0 ? (
-            <span className="muted-label">множители последних падений</span>
-          ) : (
-            history.map((item, index) => (
+        {history.length > 0 ? (
+          <div className="plinko-history">
+            {history.map((item, index) => (
               <span key={`${item}-${index}`} className={`plinko-history-chip ${item >= 1 ? "is-good" : "is-low"}`}>
                 {formatMult(item)}
               </span>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        ) : null}
         <div className="plinko-board">
           <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} className="plinko-svg" role="img" aria-label="Доска Плинко">
             {Array.from({ length: PLINKO_ROWS }, (_, row) =>
@@ -141,8 +139,8 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
                   key={`${row}-${peg}`}
                   cx={CENTER_X + (peg - row / 2) * PITCH}
                   cy={14 + row * 18}
-                  r={2.1}
-                  fill="rgba(244,238,227,0.46)"
+                  r={3}
+                  fill="rgba(29,29,31,0.32)"
                 />
               )),
             )}
@@ -152,8 +150,8 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
               const x = cx - BUCKET_W / 2;
               const isWinner = phase === "done" && bucket === index;
               const fill =
-                mult >= 5 ? "#E7CA91" : mult >= 1 ? "#3A2E1E" : "#211C17";
-              const text = mult >= 5 ? "#17120B" : mult >= 1 ? "#F4EEE3" : "#9C9385";
+                mult >= 5 ? "#0071E3" : mult >= 1 ? "#E8F1FF" : "#F2F2F5";
+              const text = mult >= 5 ? "#FFFFFF" : mult >= 1 ? "#0071E3" : "#8E8E93";
               const label = `${Math.round(mult * 100) / 100}×`;
               return (
                 <g key={index} className={isWinner ? "plinko-bucket-win" : ""}>
@@ -164,7 +162,7 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
                     height={BUCKET_H}
                     rx={4}
                     fill={fill}
-                    stroke={isWinner ? "#F6DFAD" : "transparent"}
+                    stroke={isWinner ? "#1D1D1F" : "transparent"}
                     strokeWidth={isWinner ? 1.5 : 0}
                   />
                   <text
@@ -186,11 +184,11 @@ export function PlinkoGame({ onBack }: { onBack: () => void }) {
                   const currentStep = Math.max(0, Math.min(PLINKO_ROWS, Math.round((ballPos.y - 8) / 19.6)));
                   return Array.from({ length: currentStep }, (_, i) => {
                     const p = stepPosition(steps, i);
-                    return <circle key={i} cx={p.x} cy={p.y} r={1.6} fill="#E7CA91" opacity={0.25} />;
+                    return <circle key={i} cx={p.x} cy={p.y} r={1.6} fill="#0071E3" opacity={0.25} />;
                   });
                 })()}
-                <circle cx={ballPos.x} cy={ballPos.y} r={5.5} fill="#E7CA91" />
-                <circle cx={ballPos.x} cy={ballPos.y} r={2.4} fill="#F6DFAD" />
+                <circle cx={ballPos.x} cy={ballPos.y} r={5.5} fill="#0071E3" />
+                <circle cx={ballPos.x} cy={ballPos.y} r={2.4} fill="#FFFFFF" />
               </>
             ) : null}
           </svg>

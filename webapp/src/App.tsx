@@ -82,10 +82,7 @@ export default function App() {
   return (
     <div className={`app-shell ${view.type === "profile" ? "is-profile" : ""}`}>
       {view.type === "lobby" ? (
-        <Lobby
-          onOpenGame={(gameId) => navigate({ type: "game", gameId })}
-          onOpenProfile={() => navigate({ type: "profile" })}
-        />
+        <Lobby onOpenGame={(gameId) => navigate({ type: "game", gameId })} />
       ) : (
         <Profile onOpenGame={(gameId) => navigate({ type: "game", gameId })} />
       )}

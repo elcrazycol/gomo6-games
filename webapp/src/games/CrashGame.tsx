@@ -38,7 +38,7 @@ function progressFor(multiplier: number): number {
 /** Percent-based coordinates (0..100) so the scene fits any viewport. */
 function pointAt(progress: number): { x: number; y: number } {
   const p = Math.max(0, Math.min(1, progress));
-  return { x: 13 + p * 70, y: 84 - Math.pow(p, 0.86) * 62 };
+  return { x: 14 + p * 66, y: 72 - Math.pow(p, 0.86) * 54 };
 }
 
 function makePath(progress: number, stepsOverride?: number): string {
@@ -164,20 +164,18 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
   return (
     <GameShell gameId="crash" onBack={onBack}>
       <section className="stage stage-crash-game">
-        <div className="crash-history" aria-label="Последние краши">
-          {history.length === 0 ? (
-            <span className="crash-history-empty">последние краши появятся здесь</span>
-          ) : (
-            history.map((item, index) => (
+        {history.length > 0 ? (
+          <div className="crash-history" aria-label="Последние краши">
+            {history.map((item, index) => (
               <span
                 key={`${item}-${index}`}
                 className={`crash-history-chip ${item >= 2 ? "is-high" : "is-low"}`}
               >
                 {formatMult(item)}
               </span>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        ) : null}
 
         <div className="crash-scene-wrap">
           <div className="crash-planet" aria-hidden="true" />
@@ -201,7 +199,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
             <path
               d={GUIDE_PATH}
               fill="none"
-              stroke="#F4EEE3"
+              stroke="#FFFFFF"
               strokeWidth="1.2"
               strokeDasharray="2 8"
               vectorEffect="non-scaling-stroke"
@@ -212,7 +210,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
                 <path
                   d={makePath(progress)}
                   fill="none"
-                  stroke="#E7CA91"
+                  stroke="#0A84FF"
                   strokeWidth="14"
                   vectorEffect="non-scaling-stroke"
                   opacity="0.16"
@@ -221,7 +219,7 @@ export function CrashGame({ onBack }: { onBack: () => void }) {
                 <path
                   d={makePath(progress)}
                   fill="none"
-                  stroke="#F6DFAD"
+                  stroke="#64D2FF"
                   strokeWidth="3.4"
                   vectorEffect="non-scaling-stroke"
                   strokeLinecap="round"
